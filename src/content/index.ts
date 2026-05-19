@@ -74,4 +74,37 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   return undefined;
 });
 
+// SPA route changes: when URL changes without a full page load, reset state
+// so the user can re-trigger translation cleanly on the new view.
+const origPushState = history.pushState;
+const origReplaceState = history.replaceState;
+let lastUrl = location.href;
+
+function onRouteChange() {
+  if (location.href === lastUrl) return;
+  lastUrl = location.href;
+  logger.info('content', 'SPA route change detected; clearing translation state');
+  if (state === 'translated') {
+    removeAllTranslations();
+    state = 'idle';
+  }
+  if (activeRequestId) {
+    chrome.runtime.sendMessage({ kind: 'cancel', requestId: activeRequestId }).catch(() => {});
+    activeRequestId = null;
+    state = 'idle';
+  }
+}
+
+history.pushState = function (...args: Parameters<typeof history.pushState>) {
+  const r = origPushState.apply(this, args);
+  onRouteChange();
+  return r;
+};
+history.replaceState = function (...args: Parameters<typeof history.replaceState>) {
+  const r = origReplaceState.apply(this, args);
+  onRouteChange();
+  return r;
+};
+window.addEventListener('popstate', onRouteChange);
+
 logger.info('content', 'loaded on', location.hostname);
