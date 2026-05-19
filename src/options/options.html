@@ -3,13 +3,118 @@
   <head>
     <meta charset="UTF-8" />
     <title>Translation Tool · 设置</title>
-    <style>
-      body { max-width: 720px; margin: 24px auto; padding: 0 16px; font-family: system-ui, sans-serif; }
-    </style>
+    <link rel="stylesheet" href="./options.css" />
   </head>
   <body>
-    <h1>设置</h1>
-    <p>Phase 4 实装。</p>
+    <h1>Translation Tool 设置</h1>
+
+    <section>
+      <h2>翻译引擎</h2>
+      <p class="hint">网页、字幕、图片可分别选择不同引擎。免费引擎开箱即用；LLM 引擎需填写 API Key。</p>
+      <div class="row">
+        <label for="webpage-provider">网页文字</label>
+        <select id="webpage-provider">
+          <option value="bing">Bing (免费)</option>
+          <option value="google-free">Google (免费)</option>
+          <option value="deepseek">DeepSeek (BYOK)</option>
+          <option value="kimi">Kimi (BYOK)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="subtitle-provider">YouTube 字幕</label>
+        <select id="subtitle-provider">
+          <option value="bing">Bing (免费)</option>
+          <option value="google-free">Google (免费)</option>
+          <option value="deepseek">DeepSeek (BYOK)</option>
+          <option value="kimi">Kimi (BYOK)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="image-provider">图片翻译</label>
+        <select id="image-provider">
+          <option value="deepseek-vl">DeepSeek-VL (BYOK)</option>
+          <option value="kimi-vision">Kimi Vision (BYOK)</option>
+        </select>
+      </div>
+    </section>
+
+    <section>
+      <h2>免费引擎降级</h2>
+      <p class="hint">当主免费引擎失败时自动切到备用。</p>
+      <div class="row">
+        <label for="fallback-primary">主</label>
+        <select id="fallback-primary">
+          <option value="bing">Bing</option>
+          <option value="google-free">Google</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="fallback-secondary">备</label>
+        <select id="fallback-secondary">
+          <option value="bing">Bing</option>
+          <option value="google-free">Google</option>
+        </select>
+      </div>
+    </section>
+
+    <section>
+      <h2>API Key 管理</h2>
+      <p class="hint">仅保存在本机；不会同步到任何云端。</p>
+      <div class="row">
+        <label for="key-deepseek">DeepSeek Key</label>
+        <input id="key-deepseek" type="password" placeholder="sk-..." autocomplete="off" />
+      </div>
+      <div class="row">
+        <label for="key-kimi">Kimi Key</label>
+        <input id="key-kimi" type="password" placeholder="sk-..." autocomplete="off" />
+      </div>
+      <div class="row">
+        <label for="key-deepseek-vl">DeepSeek-VL Key</label>
+        <input id="key-deepseek-vl" type="password" placeholder="sk-..." autocomplete="off" />
+      </div>
+      <div class="row">
+        <label for="key-kimi-vision">Kimi Vision Key</label>
+        <input id="key-kimi-vision" type="password" placeholder="sk-..." autocomplete="off" />
+      </div>
+    </section>
+
+    <section>
+      <h2>YouTube 字幕样式</h2>
+      <div class="row">
+        <label for="sub-fontsize">字号</label>
+        <select id="sub-fontsize">
+          <option value="sm">小</option>
+          <option value="md">中</option>
+          <option value="lg">大</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="sub-position">位置</label>
+        <select id="sub-position">
+          <option value="bottom">底部</option>
+          <option value="top">顶部</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="sub-showoriginal">显示原文</label>
+        <input id="sub-showoriginal" type="checkbox" />
+      </div>
+    </section>
+
+    <section>
+      <h2>缓存</h2>
+      <div class="row">
+        <label for="cache-size">最大占用 (MB)</label>
+        <input id="cache-size" type="number" min="10" max="2000" step="10" />
+      </div>
+      <button id="clear-cache" class="secondary">清空缓存</button>
+    </section>
+
+    <div class="actions">
+      <button id="save" class="primary">保存</button>
+      <span id="status"></span>
+    </div>
+
     <script type="module" src="./options.ts"></script>
   </body>
 </html>

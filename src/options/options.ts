@@ -1,1 +1,80 @@
-console.log('[Translation Tool] Options page opened');
+import { DEFAULT_SETTINGS, type Settings, type TextProviderId, type ImageProviderId } from '../shared/settings-schema';
+
+const STORAGE_KEY = 'settings';
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+async function loadSettings(): Promise<Settings> {
+  const r = await chrome.storage.local.get(STORAGE_KEY);
+  return { ...DEFAULT_SETTINGS, ...(r[STORAGE_KEY] ?? {}) };
+}
+
+async function saveSettings(s: Settings): Promise<void> {
+  await chrome.storage.local.set({ [STORAGE_KEY]: s });
+}
+
+function populate(s: Settings) {
+  $<HTMLSelectElement>('webpage-provider').value = s.providers.webpage;
+  $<HTMLSelectElement>('subtitle-provider').value = s.providers.subtitle;
+  $<HTMLSelectElement>('image-provider').value = s.providers.image;
+  $<HTMLSelectElement>('fallback-primary').value = s.freeEngineFallback.primary;
+  $<HTMLSelectElement>('fallback-secondary').value = s.freeEngineFallback.secondary;
+  $<HTMLInputElement>('key-deepseek').value = s.apiKeys.deepseek ?? '';
+  $<HTMLInputElement>('key-kimi').value = s.apiKeys.kimi ?? '';
+  $<HTMLInputElement>('key-deepseek-vl').value = s.apiKeys['deepseek-vl'] ?? '';
+  $<HTMLInputElement>('key-kimi-vision').value = s.apiKeys['kimi-vision'] ?? '';
+  $<HTMLSelectElement>('sub-fontsize').value = s.subtitleStyle.fontSize;
+  $<HTMLSelectElement>('sub-position').value = s.subtitleStyle.position;
+  $<HTMLInputElement>('sub-showoriginal').checked = s.subtitleStyle.showOriginal;
+  $<HTMLInputElement>('cache-size').value = String(s.cache.maxSizeMB);
+}
+
+function collect(): Settings {
+  return {
+    providers: {
+      webpage: $<HTMLSelectElement>('webpage-provider').value as TextProviderId,
+      subtitle: $<HTMLSelectElement>('subtitle-provider').value as TextProviderId,
+      image: $<HTMLSelectElement>('image-provider').value as ImageProviderId,
+    },
+    apiKeys: {
+      deepseek: $<HTMLInputElement>('key-deepseek').value.trim() || undefined,
+      kimi: $<HTMLInputElement>('key-kimi').value.trim() || undefined,
+      'deepseek-vl': $<HTMLInputElement>('key-deepseek-vl').value.trim() || undefined,
+      'kimi-vision': $<HTMLInputElement>('key-kimi-vision').value.trim() || undefined,
+    },
+    freeEngineFallback: {
+      primary: $<HTMLSelectElement>('fallback-primary').value as 'bing' | 'google-free',
+      secondary: $<HTMLSelectElement>('fallback-secondary').value as 'bing' | 'google-free',
+    },
+    subtitleStyle: {
+      fontSize: $<HTMLSelectElement>('sub-fontsize').value as 'sm' | 'md' | 'lg',
+      position: $<HTMLSelectElement>('sub-position').value as 'top' | 'bottom',
+      showOriginal: $<HTMLInputElement>('sub-showoriginal').checked,
+    },
+    cache: { maxSizeMB: Number($<HTMLInputElement>('cache-size').value) },
+  };
+}
+
+(async () => {
+  populate(await loadSettings());
+
+  $<HTMLButtonElement>('save').addEventListener('click', async () => {
+    const s = collect();
+    await saveSettings(s);
+    const status = $('status');
+    status.textContent = '已保存';
+    setTimeout(() => { status.textContent = ''; }, 1500);
+  });
+
+  $<HTMLButtonElement>('clear-cache').addEventListener('click', async () => {
+    if (!confirm('确定清空所有翻译缓存？')) return;
+    await new Promise<void>((resolve) => {
+      const r = indexedDB.deleteDatabase('TranslationCache');
+      r.onsuccess = () => resolve();
+      r.onerror = () => resolve();
+      r.onblocked = () => resolve();
+    });
+    const status = $('status');
+    status.textContent = '缓存已清空';
+    setTimeout(() => { status.textContent = ''; }, 1500);
+  });
+})();
