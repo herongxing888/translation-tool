@@ -3,12 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <title>Translation Tool</title>
-    <style>
-      body { width: 220px; padding: 12px; font-family: system-ui, sans-serif; margin: 0; }
-    </style>
+    <link rel="stylesheet" href="./popup.css" />
   </head>
   <body>
-    <p>Translation Tool 已就绪</p>
+    <header>
+      <h1>Translation Tool</h1>
+    </header>
+    <main>
+      <button id="translate" class="primary">翻译当前页面 / 还原</button>
+      <p id="status" class="status"></p>
+      <a id="options" href="#" class="link">⚙ 打开设置</a>
+    </main>
     <script type="module" src="./popup.ts"></script>
   </body>
 </html>

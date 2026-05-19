@@ -24,6 +24,13 @@ registerTranslationHandlers(bus, router);
 
 bus.listen();
 
+chrome.commands?.onCommand.addListener(async (command) => {
+  if (command !== 'toggle-translate') return;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) return;
+  await chrome.tabs.sendMessage(tab.id, { kind: 'toggle-translate-page' });
+});
+
 // Re-export shared singletons so feature modules added in later phases can attach
 // their own handlers without importing the bus through a new transitive chain.
 export const sharedSingletons = { settings, cache, registry, router };
