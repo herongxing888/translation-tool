@@ -1,7 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { GoogleFreeProvider } from '../../src/background/providers/google-free';
 
-beforeEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('GoogleFreeProvider', () => {
   it('translates a batch, joining chunks per item', async () => {

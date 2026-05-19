@@ -4,6 +4,7 @@ import type { ProviderRegistry } from './providers/registry';
 import { textCacheKey } from '../shared/hash';
 import { logger } from '../shared/logger';
 import type { TextBatchItem } from '../shared/messages';
+import { FreeEngineFallback } from './providers/free-engine-fallback';
 
 interface TextRequest {
   contentType: 'webpage' | 'subtitle';
@@ -35,10 +36,22 @@ export class TranslationRouter {
     },
   ) {}
 
+  private async resolveProvider(providerId: string): Promise<import('./providers/types').TranslationProvider> {
+    const settings = await this.deps.settings.get();
+    const fb = settings.freeEngineFallback;
+    if (providerId === fb.primary && this.deps.registry.has(fb.secondary) && providerId !== fb.secondary) {
+      return new FreeEngineFallback(
+        this.deps.registry.get(fb.primary),
+        this.deps.registry.get(fb.secondary),
+      );
+    }
+    return this.deps.registry.get(providerId);
+  }
+
   async translateTextBatch(req: TextRequest): Promise<TextResponse> {
     const settings = await this.deps.settings.get();
     const providerId = settings.providers[req.contentType];
-    const provider = this.deps.registry.get(providerId);
+    const provider = await this.resolveProvider(providerId);
 
     if (!provider.supports.includes('text')) {
       throw new Error(`Provider "${providerId}" does not support text translation`);
