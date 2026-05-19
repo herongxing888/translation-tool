@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "SW Lifecycle Spike",
+  "version": "0.0.1",
+  "permissions": ["storage"],
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "action": { "default_popup": "popup.html" }
+}
