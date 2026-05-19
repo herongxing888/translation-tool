@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Google free endpoint spike</title></head>
+<body>
+  <h1>Google translate (free endpoint) spike</h1>
+  <button id="go">Translate sample</button>
+  <pre id="out"></pre>
+<script>
+async function translate(text) {
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(text)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  // data[0] is array of [translatedChunk, originalChunk, ...]
+  return data[0].map((seg) => seg[0]).join('');
+}
+
+document.getElementById('go').onclick = async () => {
+  const out = document.getElementById('out');
+  out.textContent = 'running...';
+  try {
+    const r1 = await translate('Hello, world.');
+    const r2 = await translate('The quick brown fox jumps over the lazy dog. This is a longer sentence to verify chunking.');
+    out.textContent = JSON.stringify({ r1, r2 }, null, 2);
+  } catch (e) {
+    out.textContent = 'ERROR: ' + e.message;
+  }
+};
+</script>
+</body>
+</html>
