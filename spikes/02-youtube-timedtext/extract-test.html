@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>YouTube timedtext spike</title></head>
+<body>
+  <h1>YouTube timedtext spike</h1>
+  <p>Run this <strong>as a bookmarklet</strong> on a YouTube /watch page, or paste in DevTools console.</p>
+  <textarea id="code" style="width:100%;height:300px"></textarea>
+<script>
+document.getElementById('code').value = `
+(async () => {
+  // Strategy 1: read ytInitialPlayerResponse from page scripts
+  let tracks = null;
+  try {
+    const ytData = window.ytInitialPlayerResponse || (() => {
+      const scripts = [...document.scripts];
+      for (const s of scripts) {
+        const m = s.textContent.match(/ytInitialPlayerResponse\\s*=\\s*(\\{.+?\\});/);
+        if (m) return JSON.parse(m[1]);
+      }
+      return null;
+    })();
+    tracks = ytData?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? null;
+    console.log('Strategy 1 (ytInitialPlayerResponse): ', tracks);
+  } catch (e) { console.warn('Strategy 1 failed', e); }
+
+  // Strategy 2: direct timedtext URL
+  const videoId = new URLSearchParams(location.search).get('v');
+  try {
+    const url = \`https://www.youtube.com/api/timedtext?lang=en&v=\${videoId}&fmt=json3\`;
+    const res = await fetch(url);
+    const json = await res.json();
+    console.log('Strategy 2 (direct timedtext):', { ok: res.ok, eventCount: json.events?.length, firstEvent: json.events?.[0] });
+  } catch (e) { console.warn('Strategy 2 failed', e); }
+
+  // Strategy 3: read DOM segments
+  const segs = document.querySelectorAll('.ytp-caption-segment');
+  console.log('Strategy 3 (DOM, current cue):', [...segs].map(s => s.textContent));
+})();
+`;
+</script>
+</body>
+</html>
