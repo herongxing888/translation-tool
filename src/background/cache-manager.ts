@@ -170,6 +170,14 @@ export class CacheManager {
     });
   }
 
+  /** Close the underlying IndexedDB connection. Useful in tests to allow deleteDatabase. */
+  async close(): Promise<void> {
+    if (!this.dbPromise) return;
+    const db = await this.dbPromise;
+    db.close();
+    this.dbPromise = null;
+  }
+
   async clear(): Promise<void> {
     const db = await this.openDB();
     return new Promise((resolve, reject) => {

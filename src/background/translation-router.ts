@@ -65,6 +65,7 @@ export class TranslationRouter {
     // 3. Call provider for misses.
     let fresh: string[] = [];
     if (missTexts.length > 0) {
+      req.signal?.throwIfAborted();
       logger.debug('router', `translating ${missTexts.length} items via ${providerId}`);
       fresh = await provider.translateText(missTexts, 'zh-CN', req.signal);
     }
