@@ -184,7 +184,49 @@ export class CacheManager {
 
   /** LRU eviction implemented in Task 2.4. */
   async evictIfNeeded(): Promise<void> {
-    logger.debug('cache', `evictIfNeeded called (stub); maxSizeMB=${this.opts.maxSizeMB}`);
+    const budget = this.opts.maxSizeMB * 1024 * 1024;
+    const target = budget * 0.75; // evict down to 75% to avoid thrashing
+    const all = await this.dumpAll();
+    const total = all.reduce((s, e) => s + e.size, 0);
+    if (total <= budget) return;
+    all.sort((a, b) => a.lastAccess - b.lastAccess); // oldest first
+    let remaining = total;
+    const toEvict: { store: string; key: IDBValidKey }[] = [];
+    for (const e of all) {
+      if (remaining - e.size < target) break;
+      toEvict.push({ store: e.store, key: e.key });
+      remaining -= e.size;
+    }
+    if (toEvict.length === 0) return;
+    const db = await this.openDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([STORE_TEXT, STORE_IMAGE, STORE_YT], 'readwrite');
+      for (const e of toEvict) tx.objectStore(e.store).delete(e.key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    logger.info('cache', `evicted ${toEvict.length} entries, freed ~${((total - remaining) / 1024).toFixed(1)} KB`);
+  }
+
+  private async dumpAll(): Promise<{ store: string; key: IDBValidKey; size: number; lastAccess: number }[]> {
+    const db = await this.openDB();
+    return new Promise((resolve, reject) => {
+      const result: { store: string; key: IDBValidKey; size: number; lastAccess: number }[] = [];
+      const tx = db.transaction([STORE_TEXT, STORE_IMAGE, STORE_YT], 'readonly');
+      for (const storeName of [STORE_TEXT, STORE_IMAGE, STORE_YT]) {
+        const cursor = tx.objectStore(storeName).openCursor();
+        cursor.onsuccess = () => {
+          const c = cursor.result;
+          if (c) {
+            const v = c.value as { size?: number; lastAccess?: number };
+            result.push({ store: storeName, key: c.key, size: v.size ?? 0, lastAccess: v.lastAccess ?? 0 });
+            c.continue();
+          }
+        };
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error);
+    });
   }
 }
 

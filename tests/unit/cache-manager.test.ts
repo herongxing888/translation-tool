@@ -52,3 +52,31 @@ describe('CacheManager', () => {
     expect(got?.translation).toBe('translated text');
   });
 });
+
+describe('CacheManager.evictIfNeeded', () => {
+  beforeEach(async () => {
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.deleteDatabase('TranslationCache');
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+      req.onblocked = () => resolve();
+    });
+  });
+
+  it('evicts oldest text entries when over budget', async () => {
+    // Use tiny budget so even small entries trigger eviction.
+    const tinyCache = new CacheManager({ maxSizeMB: 0.0001 }); // ~100 bytes
+    await tinyCache.putText('k1', { original: 'a'.repeat(50), translation: 'b'.repeat(50), providerId: 'bing' });
+    await new Promise((r) => setTimeout(r, 5));
+    await tinyCache.putText('k2', { original: 'c'.repeat(50), translation: 'd'.repeat(50), providerId: 'bing' });
+    await new Promise((r) => setTimeout(r, 5));
+    await tinyCache.putText('k3', { original: 'e'.repeat(50), translation: 'f'.repeat(50), providerId: 'bing' });
+
+    await tinyCache.evictIfNeeded();
+
+    // k1 (oldest) should be evicted first
+    expect(await tinyCache.getText('k1')).toBeUndefined();
+    // k3 (newest) should still be there
+    expect(await tinyCache.getText('k3')).toBeDefined();
+  });
+});
