@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractTranslationUnits } from '../../src/content/dom-scanner';
+import { extractTranslationUnits, injectTranslations, removeAllTranslations } from '../../src/content/dom-scanner';
 
 function setupDoc(html: string): HTMLElement {
   document.body.innerHTML = html;
@@ -61,5 +61,47 @@ describe('extractTranslationUnits', () => {
     shadow.innerHTML = '<p>inside shadow</p>';
     const units = extractTranslationUnits(root);
     expect(units.map((u) => u.text.trim()).sort()).toEqual(['inside shadow', 'outside']);
+  });
+});
+
+describe('injectTranslations / removeAllTranslations', () => {
+  it('appends a translation span after each translated unit', () => {
+    document.body.innerHTML = '<p data-tt-id="u1">Hello</p>';
+    injectTranslations([{ id: 'u1', translation: '你好' }]);
+    const span = document.querySelector('.tt-translation');
+    expect(span?.textContent).toBe('你好');
+    expect(span?.previousElementSibling?.textContent).toBe('Hello');
+  });
+
+  it('ignores ids that no longer exist in DOM', () => {
+    document.body.innerHTML = '<p data-tt-id="u1">Hello</p>';
+    expect(() =>
+      injectTranslations([
+        { id: 'u1', translation: '你好' },
+        { id: 'missing', translation: '不存在' },
+      ]),
+    ).not.toThrow();
+    expect(document.querySelectorAll('.tt-translation').length).toBe(1);
+  });
+
+  it('removeAllTranslations clears all injected spans and ids', () => {
+    document.body.innerHTML = '<p data-tt-id="u1">Hello</p><p data-tt-id="u2">World</p>';
+    injectTranslations([
+      { id: 'u1', translation: '你好' },
+      { id: 'u2', translation: '世界' },
+    ]);
+    expect(document.querySelectorAll('.tt-translation').length).toBe(2);
+    removeAllTranslations();
+    expect(document.querySelectorAll('.tt-translation').length).toBe(0);
+    expect(document.querySelectorAll('[data-tt-id]').length).toBe(0);
+  });
+
+  it('injecting twice replaces rather than duplicating', () => {
+    document.body.innerHTML = '<p data-tt-id="u1">Hello</p>';
+    injectTranslations([{ id: 'u1', translation: '你好' }]);
+    injectTranslations([{ id: 'u1', translation: '你好（修改）' }]);
+    const spans = document.querySelectorAll('.tt-translation');
+    expect(spans.length).toBe(1);
+    expect(spans[0].textContent).toBe('你好（修改）');
   });
 });

@@ -77,3 +77,33 @@ function isTranslatable(text: string): boolean {
   // Skip pure digits, pure punctuation, currency-only strings with no letters.
   return /[A-Za-z]/.test(text);
 }
+
+const TRANSLATION_ATTR = 'data-tt-translation-for';
+
+export function injectTranslations(results: { id: string; translation: string }[]): void {
+  for (const r of results) {
+    const target = document.querySelector(`[${ATTR_ID}="${cssEscape(r.id)}"]`);
+    if (!target) continue;
+
+    // Remove any previous injection for this id.
+    const existing = document.querySelector(`[${TRANSLATION_ATTR}="${cssEscape(r.id)}"]`);
+    existing?.remove();
+
+    const span = document.createElement('span');
+    span.className = TRANSLATION_CLASS;
+    span.setAttribute(TRANSLATION_ATTR, r.id);
+    span.textContent = r.translation;
+    target.insertAdjacentElement('afterend', span);
+  }
+}
+
+export function removeAllTranslations(): void {
+  document.querySelectorAll(`.${TRANSLATION_CLASS}`).forEach((el) => el.remove());
+  document.querySelectorAll(`[${ATTR_ID}]`).forEach((el) => el.removeAttribute(ATTR_ID));
+}
+
+function cssEscape(s: string): string {
+  // CSS.escape may not exist in all jsdom-like envs; fall back to manual quoting.
+  if (typeof (globalThis as any).CSS?.escape === 'function') return (globalThis as any).CSS.escape(s);
+  return s.replace(/(["\\\]])/g, '\\$1');
+}
