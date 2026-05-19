@@ -5,6 +5,7 @@ dist/
 *.crx
 *.pem
 .superpowers/
+.claude/
 *.log
 .env
 .env.local
