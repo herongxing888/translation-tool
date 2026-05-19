@@ -6,6 +6,8 @@ import { MessageBus } from './message-bus';
 import { registerTranslationHandlers } from './handlers/translation-handlers';
 import { BingFreeProvider } from './providers/bing-free';
 import { GoogleFreeProvider } from './providers/google-free';
+import { DeepSeekProvider } from './providers/deepseek';
+import { KimiProvider } from './providers/kimi';
 import { logger } from '../shared/logger';
 
 logger.info('sw', 'Service Worker booted');
@@ -16,15 +18,30 @@ const cache = new CacheManager({ maxSizeMB: 200 });
 const registry = new ProviderRegistry();
 const router = new TranslationRouter({ registry, cache, settings });
 
-registry.register(new BingFreeProvider());
-registry.register(new GoogleFreeProvider());
+async function reregisterProviders() {
+  const s = await settings.get();
+  // Free engines: always available, no key needed
+  registry.register(new BingFreeProvider());
+  registry.register(new GoogleFreeProvider());
+  // LLM providers: only if key is set
+  if (s.apiKeys.deepseek) registry.register(new DeepSeekProvider(s.apiKeys.deepseek));
+  if (s.apiKeys.kimi) registry.register(new KimiProvider(s.apiKeys.kimi));
+}
 
 // Singleton message bus. Feature modules register their own handlers below
 // and in later phases (YouTube cache in Phase 5, image fetch fallback in Phase 6).
 export const bus = new MessageBus();
-registerTranslationHandlers(bus, router);
 
-bus.listen();
+reregisterProviders().then(() => {
+  settings.subscribe((next, prev) => {
+    if (next.apiKeys.deepseek !== prev.apiKeys.deepseek || next.apiKeys.kimi !== prev.apiKeys.kimi) {
+      reregisterProviders().catch((e) => logger.error('sw', 'reregister failed', e));
+    }
+  });
+
+  registerTranslationHandlers(bus, router);
+  bus.listen();
+}).catch((e) => logger.error('sw', 'boot failed', e));
 
 chrome.commands?.onCommand.addListener(async (command) => {
   if (command !== 'toggle-translate') return;
