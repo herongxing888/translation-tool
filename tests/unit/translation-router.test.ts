@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { TranslationRouter } from '../../src/background/translation-router';
 import { ProviderRegistry } from '../../src/background/providers/registry';
+import { ProviderRegistry as _PR } from '../../src/background/providers/registry';
 import { CacheManager } from '../../src/background/cache-manager';
 import { SettingsStore } from '../../src/background/settings-store';
 import type { TranslationProvider } from '../../src/background/providers/types';
@@ -71,5 +72,43 @@ describe('TranslationRouter', () => {
     });
     expect(spy).not.toHaveBeenCalled();
     expect(second.results[0].translation).toBe('ZH:hello');
+  });
+});
+
+describe('TranslationRouter.translateImage throttle', () => {
+  it('limits concurrent VLM calls to 2', async () => {
+    mockChrome();
+    await new Promise<void>((resolve) => {
+      const r = indexedDB.deleteDatabase('TranslationCache');
+      r.onsuccess = () => resolve(); r.onerror = () => resolve(); r.onblocked = () => resolve();
+    });
+
+    let active = 0;
+    let peak = 0;
+    const registry = new _PR();
+    registry.register({
+      id: 'deepseek-vl',
+      supports: ['image'],
+      translateText: async () => { throw new Error('not supported'); },
+      translateImage: async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 50));
+        active--;
+        return 'ok';
+      },
+    });
+    // Override default settings so providers.image is deepseek-vl
+    const store = new SettingsStore();
+    await store.update({ providers: { webpage: 'bing', subtitle: 'bing', image: 'deepseek-vl' } } as any);
+
+    const router = new TranslationRouter({
+      registry, cache: new CacheManager({ maxSizeMB: 10 }), settings: store,
+    });
+
+    await Promise.all(Array.from({ length: 5 }, (_, i) =>
+      router.translateImage({ dataUrl: `data:img${i}`, imageBytesHashHint: `h${i}` }),
+    ));
+    expect(peak).toBeLessThanOrEqual(2);
   });
 });

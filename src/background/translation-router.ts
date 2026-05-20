@@ -6,6 +6,8 @@ import { logger } from '../shared/logger';
 import type { TextBatchItem } from '../shared/messages';
 import { FreeEngineFallback } from './providers/free-engine-fallback';
 
+const MAX_IMAGE_CONCURRENCY = 2;
+
 interface TextRequest {
   contentType: 'webpage' | 'subtitle';
   items: TextBatchItem[];
@@ -28,6 +30,9 @@ interface ImageResponse {
 }
 
 export class TranslationRouter {
+  private imageActive = 0;
+  private imageQueue: Array<() => void> = [];
+
   constructor(
     private deps: {
       registry: ProviderRegistry;
@@ -35,6 +40,21 @@ export class TranslationRouter {
       settings: SettingsStore;
     },
   ) {}
+
+  private async acquireImageSlot(): Promise<void> {
+    if (this.imageActive < MAX_IMAGE_CONCURRENCY) {
+      this.imageActive++;
+      return;
+    }
+    await new Promise<void>((resolve) => this.imageQueue.push(resolve));
+    this.imageActive++;
+  }
+
+  private releaseImageSlot(): void {
+    this.imageActive--;
+    const next = this.imageQueue.shift();
+    if (next) next();
+  }
 
   private async resolveProvider(providerId: string): Promise<import('./providers/types').TranslationProvider> {
     const settings = await this.deps.settings.get();
@@ -106,26 +126,31 @@ export class TranslationRouter {
   }
 
   async translateImage(req: ImageRequest): Promise<ImageResponse> {
-    const settings = await this.deps.settings.get();
-    const providerId = settings.providers.image;
-    const provider = this.deps.registry.get(providerId);
-    if (!provider.translateImage) {
-      throw new Error(`Provider "${providerId}" does not support image translation`);
+    await this.acquireImageSlot();
+    try {
+      const settings = await this.deps.settings.get();
+      const providerId = settings.providers.image;
+      const provider = this.deps.registry.get(providerId);
+      if (!provider.translateImage) {
+        throw new Error(`Provider "${providerId}" does not support image translation`);
+      }
+
+      // Cache by hint hash if provided; else just call (caller is responsible for hashing).
+      if (req.imageBytesHashHint) {
+        const hit = await this.deps.cache.getImage(req.imageBytesHashHint);
+        if (hit) return { translation: hit.translation };
+      }
+
+      const translation = await provider.translateImage(req.dataUrl, 'zh-CN', req.signal);
+
+      if (req.imageBytesHashHint) {
+        await this.deps.cache.putImage(req.imageBytesHashHint, { translation, providerId });
+        this.deps.cache.evictIfNeeded().catch((e) => logger.warn('router', 'eviction failed', e));
+      }
+
+      return { translation };
+    } finally {
+      this.releaseImageSlot();
     }
-
-    // Cache by hint hash if provided; else just call (caller is responsible for hashing).
-    if (req.imageBytesHashHint) {
-      const hit = await this.deps.cache.getImage(req.imageBytesHashHint);
-      if (hit) return { translation: hit.translation };
-    }
-
-    const translation = await provider.translateImage(req.dataUrl, 'zh-CN', req.signal);
-
-    if (req.imageBytesHashHint) {
-      await this.deps.cache.putImage(req.imageBytesHashHint, { translation, providerId });
-      this.deps.cache.evictIfNeeded().catch((e) => logger.warn('router', 'eviction failed', e));
-    }
-
-    return { translation };
   }
 }
