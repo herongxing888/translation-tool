@@ -7,6 +7,7 @@ import { getCachedCues, persistCues } from './cache-bridge';
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/settings-schema';
 import { logger } from '../../shared/logger';
 import type { TranslateRequest, TranslateTextResponse, TranslateErrorResponse } from '../../shared/messages';
+import { DomScrapeMode } from './dom-scrape-mode';
 
 type State = 'idle' | 'active';
 
@@ -20,6 +21,7 @@ interface SessionContext {
 
 let state: State = 'idle';
 let session: SessionContext | null = null;
+let liveMode: DomScrapeMode | null = null;
 let settings: Settings = DEFAULT_SETTINGS;
 
 async function loadSettings(): Promise<void> {
@@ -62,10 +64,19 @@ async function startTranslation(): Promise<void> {
     translation: c.translation,
   }));
 
-  // 2. Fetch fresh if no cache.
+  // 2. Fetch fresh if no cache (Strategy 1 + 2).
   if (!cues) cues = await getEnglishCues(videoId);
+
+  // 3. If still no cues, try Strategy 3 (DOM live-scrape) before giving up.
   if (!cues || cues.length === 0) {
-    showToast('此视频无英文字幕轨道。');
+    const container = videoContainer();
+    if (!container) { showToast('此视频无英文字幕轨道。'); return; }
+    const ccBtn = document.querySelector<HTMLButtonElement>('.ytp-subtitles-button');
+    if (ccBtn?.getAttribute('aria-pressed') !== 'true') ccBtn?.click();
+    liveMode = new DomScrapeMode(settings, videoId);
+    liveMode.mount(container);
+    state = 'active';
+    showToast('正在使用 YouTube 字幕实时翻译（兜底模式）。');
     return;
   }
 
@@ -99,11 +110,15 @@ async function startTranslation(): Promise<void> {
 }
 
 async function stopTranslation(): Promise<void> {
-  if (state === 'idle' || !session) return;
-  await persistCues(session.videoId, session.translator, session.settings.providers.subtitle);
-  stopPlaybackLoop();
-  session.renderer.unmount();
-  session = null;
+  if (state === 'idle') return;
+  if (session) {
+    await persistCues(session.videoId, session.translator, session.settings.providers.subtitle);
+    stopPlaybackLoop();
+    session.renderer.unmount();
+    session = null;
+  }
+  liveMode?.unmount();
+  liveMode = null;
   state = 'idle';
 }
 
@@ -127,8 +142,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 // Live style update from Options page.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.settings || !session) return;
-  loadSettings().then(() => session?.renderer.updateStyle(settings.subtitleStyle));
+  if (area !== 'local' || !changes.settings) return;
+  loadSettings().then(() => {
+    session?.renderer.updateStyle(settings.subtitleStyle);
+    liveMode?.updateStyle(settings.subtitleStyle);
+  });
 });
 
 logger.info('yt', 'controller loaded');
