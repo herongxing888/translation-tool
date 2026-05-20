@@ -17,14 +17,22 @@ export class BingFreeProvider implements TranslationProvider {
   id = 'bing';
   supports: ('text' | 'image')[] = ['text'];
   private auth: BingAuth | null = null;
+  private authPending: Promise<BingAuth> | null = null;
 
   async translateText(batch: string[], targetLang: TargetLang, signal?: AbortSignal): Promise<string[]> {
-    // Bing's free endpoint translates one text per request; we serialize but
-    // network is keep-alive so the cost is mostly RTT.
-    const out: string[] = [];
-    for (const text of batch) {
-      out.push(await this.translateOne(text, targetLang, signal));
-    }
+    // Bing's free endpoint translates one text per request; run up to
+    // CONCURRENCY requests in-flight at once while preserving output order.
+    const out: string[] = new Array(batch.length);
+    const CONCURRENCY = 4;
+    let nextIdx = 0;
+    const worker = async () => {
+      while (true) {
+        const i = nextIdx++;
+        if (i >= batch.length) return;
+        out[i] = await this.translateOne(batch[i], targetLang, signal);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batch.length) }, () => worker()));
     return out;
   }
 
@@ -57,8 +65,18 @@ export class BingFreeProvider implements TranslationProvider {
     throw new Error('Bing translate: auth re-scrape exhausted');
   }
 
-  private async getAuth(signal?: AbortSignal): Promise<BingAuth> {
-    if (this.auth && Date.now() - this.auth.fetchedAt < AUTH_TTL_MS) return this.auth;
+  private getAuth(signal?: AbortSignal): Promise<BingAuth> {
+    if (this.auth && Date.now() - this.auth.fetchedAt < AUTH_TTL_MS) return Promise.resolve(this.auth);
+    // Deduplicate concurrent auth scrapes: all callers share the same in-flight promise.
+    if (!this.authPending) {
+      this.authPending = this.fetchAuth(signal).finally(() => {
+        this.authPending = null;
+      });
+    }
+    return this.authPending;
+  }
+
+  private async fetchAuth(signal?: AbortSignal): Promise<BingAuth> {
     const res = await fetch(PAGE_URL, { credentials: 'include', signal });
     if (!res.ok) throw new Error(`Bing /translator HTTP ${res.status}`);
     const html = await res.text();
