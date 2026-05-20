@@ -9,6 +9,15 @@ const SKIP_TAGS = new Set([
   'SELECT', 'OPTION', 'BUTTON', 'SVG', 'CANVAS', 'IFRAME', 'VIDEO', 'AUDIO',
 ]);
 
+// Structural/chrome regions that are not reading content.
+const SKIP_REGION_TAGS = new Set(['NAV', 'ASIDE', 'FOOTER', 'HEADER']);
+
+// ARIA roles that identify non-reading chrome regions.
+const SKIP_ROLES = new Set(['navigation', 'complementary', 'contentinfo', 'banner', 'search']);
+
+// CSS class substring patterns for Wikipedia/MediaWiki and generic chrome elements.
+const CHROME_CLASS_PATTERNS = /(?:^|\s)(navbox|infobox|references|reflist|metadata|mw-references-wrap|mw-jump-link|mw-editsection|toc)(?:\s|-|_|$)/i;
+
 const ATTR_ID = 'data-tt-id';
 const TRANSLATION_CLASS = 'tt-translation';
 
@@ -29,6 +38,11 @@ function visit(node: Node, out: TranslationUnit[]): void {
   const el = node as HTMLElement;
 
   if (SKIP_TAGS.has(el.tagName)) return;
+  if (SKIP_REGION_TAGS.has(el.tagName)) return;
+  const role = el.getAttribute('role');
+  if (role && SKIP_ROLES.has(role)) return;
+  if (el.getAttribute('aria-hidden') === 'true') return;
+  if (el.className && CHROME_CLASS_PATTERNS.test(el.className)) return;
   if (el.isContentEditable || el.getAttribute('contenteditable') === 'true') return;
   if (el.classList.contains(TRANSLATION_CLASS)) return;
 

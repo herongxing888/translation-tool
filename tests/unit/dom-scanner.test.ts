@@ -62,6 +62,36 @@ describe('extractTranslationUnits', () => {
     const units = extractTranslationUnits(root);
     expect(units.map((u) => u.text.trim()).sort()).toEqual(['inside shadow', 'outside']);
   });
+
+  it('skips content inside <nav> while preserving content outside', () => {
+    const root = setupDoc('<nav><p>Navigation link</p></nav><p>Article content</p>');
+    const units = extractTranslationUnits(root);
+    expect(units.map((u) => u.text.trim())).toEqual(['Article content']);
+  });
+
+  it('skips element with role="navigation"', () => {
+    const root = setupDoc('<div role="navigation"><p>Nav item</p></div><p>Page content</p>');
+    const units = extractTranslationUnits(root);
+    expect(units.map((u) => u.text.trim())).toEqual(['Page content']);
+  });
+
+  it('skips element with aria-hidden="true"', () => {
+    const root = setupDoc('<div aria-hidden="true"><p>Hidden text</p></div><p>Visible content</p>');
+    const units = extractTranslationUnits(root);
+    expect(units.map((u) => u.text.trim())).toEqual(['Visible content']);
+  });
+
+  it('skips element whose className contains navbox', () => {
+    const root = setupDoc('<div class="navbox"><p>Navbox content</p></div><p>Main content</p>');
+    const units = extractTranslationUnits(root);
+    expect(units.map((u) => u.text.trim())).toEqual(['Main content']);
+  });
+
+  it('does not skip elements with normal classes like paragraph or text-content', () => {
+    const root = setupDoc('<p class="paragraph">First paragraph</p><div class="text-content"><p>Second paragraph</p></div>');
+    const units = extractTranslationUnits(root);
+    expect(units.map((u) => u.text.trim())).toEqual(['First paragraph', 'Second paragraph']);
+  });
 });
 
 describe('injectTranslations / removeAllTranslations', () => {
