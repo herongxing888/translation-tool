@@ -9,6 +9,8 @@ import { BingFreeProvider } from './providers/bing-free';
 import { GoogleFreeProvider } from './providers/google-free';
 import { DeepSeekProvider } from './providers/deepseek';
 import { KimiProvider } from './providers/kimi';
+import { DeepSeekVLProvider } from './providers/deepseek-vl';
+import { KimiVisionProvider } from './providers/kimi-vision';
 import { logger } from '../shared/logger';
 
 logger.info('sw', 'Service Worker booted');
@@ -27,6 +29,8 @@ async function reregisterProviders() {
   // LLM providers: only if key is set
   if (s.apiKeys.deepseek) registry.register(new DeepSeekProvider(s.apiKeys.deepseek));
   if (s.apiKeys.kimi) registry.register(new KimiProvider(s.apiKeys.kimi));
+  if (s.apiKeys['deepseek-vl']) registry.register(new DeepSeekVLProvider(s.apiKeys['deepseek-vl']));
+  if (s.apiKeys['kimi-vision']) registry.register(new KimiVisionProvider(s.apiKeys['kimi-vision']));
 }
 
 // Singleton message bus. Feature modules register their own handlers below
@@ -35,7 +39,12 @@ export const bus = new MessageBus();
 
 reregisterProviders().then(() => {
   settings.subscribe((next, prev) => {
-    if (next.apiKeys.deepseek !== prev.apiKeys.deepseek || next.apiKeys.kimi !== prev.apiKeys.kimi) {
+    const keysChanged =
+      next.apiKeys.deepseek !== prev.apiKeys.deepseek ||
+      next.apiKeys.kimi !== prev.apiKeys.kimi ||
+      next.apiKeys['deepseek-vl'] !== prev.apiKeys['deepseek-vl'] ||
+      next.apiKeys['kimi-vision'] !== prev.apiKeys['kimi-vision'];
+    if (keysChanged) {
       reregisterProviders().catch((e) => logger.error('sw', 'reregister failed', e));
     }
   });
