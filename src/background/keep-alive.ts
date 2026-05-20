@@ -6,6 +6,7 @@ export async function withKeepAlive<T>(op: () => Promise<T>, intervalMs = 20_000
   const stopSignal = new Promise<void>((r) => { stopResolve = r; });
 
   const pinger = (async () => {
+    // eslint-disable-next-line no-constant-condition
     while (true) {
       // Race between the interval and stop signal
       let timedOut = false;
