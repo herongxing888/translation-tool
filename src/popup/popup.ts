@@ -14,7 +14,7 @@ btn.addEventListener('click', async () => {
       return;
     }
     const resp = await chrome.tabs.sendMessage(tab.id, { kind: 'toggle-translate-page' });
-    status.textContent = resp?.state === 'translated' ? '已翻译' : '已还原原文';
+    status.textContent = resp?.state === 'observing' ? '翻译启动 — 滚动页面以继续翻译' : '已还原原文';
   } catch (e) {
     logger.error('popup', 'send failed', e);
     status.textContent = '失败：' + (e instanceof Error ? e.message : String(e));
