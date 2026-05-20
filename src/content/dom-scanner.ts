@@ -9,14 +9,20 @@ const SKIP_TAGS = new Set([
   'SELECT', 'OPTION', 'BUTTON', 'SVG', 'CANVAS', 'IFRAME', 'VIDEO', 'AUDIO',
 ]);
 
-// Structural/chrome regions that are not reading content.
-const SKIP_REGION_TAGS = new Set(['NAV', 'ASIDE', 'FOOTER', 'HEADER']);
+// Pure-chrome regions that are not reading content. NAV and ASIDE often
+// contain useful navigation (e.g. Wikipedia's left TOC, sidebar related
+// content) that users want translated, so we don't blanket-skip them.
+const SKIP_REGION_TAGS = new Set(['FOOTER', 'HEADER']);
 
-// ARIA roles that identify non-reading chrome regions.
-const SKIP_ROLES = new Set(['navigation', 'complementary', 'contentinfo', 'banner', 'search']);
+// ARIA roles that identify clearly chrome-only regions. "navigation",
+// "complementary", "search" can wrap content worth translating (TOC, sidebars,
+// search labels) so we don't skip those.
+const SKIP_ROLES = new Set(['contentinfo', 'banner']);
 
-// CSS class substring patterns for Wikipedia/MediaWiki and generic chrome elements.
-const CHROME_CLASS_PATTERNS = /(?:^|\s)(navbox|infobox|references|reflist|metadata|mw-references-wrap|mw-jump-link|mw-editsection|toc)(?:\s|-|_|$)/i;
+// CSS class patterns for Wikipedia/MediaWiki and generic citation/reference
+// elements that are usually noise. NOTE: 'toc' and 'infobox' deliberately
+// removed — TOC entries are useful navigation, infoboxes are content.
+const CHROME_CLASS_PATTERNS = /(?:^|\s)(navbox|references|reflist|mw-references-wrap|mw-jump-link|mw-editsection)(?:\s|-|_|$)/i;
 
 const ATTR_ID = 'data-tt-id';
 const TRANSLATION_CLASS = 'tt-translation';

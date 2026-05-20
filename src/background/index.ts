@@ -60,7 +60,14 @@ reregisterProviders().then(() => {
   registerYouTubeCacheHandlers(bus, cache);
   registerImageFetchHandler(bus);
   bus.listen();
-}).catch((e) => logger.error('sw', 'boot failed', e));
+}).catch((e) => {
+  logger.error('sw', 'boot failed', e);
+  // Belt-and-suspenders: also print raw so DevTools shows the actual stack
+  // even if the logger's redact path strips something. The next test run will
+  // confirm the real cause.
+  // eslint-disable-next-line no-console
+  console.error('[TT:sw] RAW boot error:', e);
+});
 
 chrome.commands?.onCommand.addListener(async (command) => {
   if (command !== 'toggle-translate') return;

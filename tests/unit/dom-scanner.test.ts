@@ -63,16 +63,28 @@ describe('extractTranslationUnits', () => {
     expect(units.map((u) => u.text.trim()).sort()).toEqual(['inside shadow', 'outside']);
   });
 
-  it('skips content inside <nav> while preserving content outside', () => {
+  it('translates content inside <nav> (TOC/sidebar content is useful)', () => {
     const root = setupDoc('<nav><p>Navigation link</p></nav><p>Article content</p>');
+    const units = extractTranslationUnits(root);
+    expect(units.map((u) => u.text.trim()).sort()).toEqual(['Article content', 'Navigation link']);
+  });
+
+  it('translates element with role="navigation" (TOC items)', () => {
+    const root = setupDoc('<div role="navigation"><p>Nav item</p></div><p>Page content</p>');
+    const units = extractTranslationUnits(root);
+    expect(units.map((u) => u.text.trim()).sort()).toEqual(['Nav item', 'Page content']);
+  });
+
+  it('skips content inside <footer>', () => {
+    const root = setupDoc('<footer><p>Copyright 2026</p></footer><p>Article content</p>');
     const units = extractTranslationUnits(root);
     expect(units.map((u) => u.text.trim())).toEqual(['Article content']);
   });
 
-  it('skips element with role="navigation"', () => {
-    const root = setupDoc('<div role="navigation"><p>Nav item</p></div><p>Page content</p>');
+  it('skips element with role="contentinfo"', () => {
+    const root = setupDoc('<div role="contentinfo"><p>Footer info</p></div><p>Article content</p>');
     const units = extractTranslationUnits(root);
-    expect(units.map((u) => u.text.trim())).toEqual(['Page content']);
+    expect(units.map((u) => u.text.trim())).toEqual(['Article content']);
   });
 
   it('skips element with aria-hidden="true"', () => {

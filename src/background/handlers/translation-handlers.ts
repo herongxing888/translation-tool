@@ -11,9 +11,30 @@ import { withKeepAlive } from '../keep-alive';
 
 const inflight = new Map<string, AbortController>();
 
+// DEBUG: trace EVERY abort call to find phantom cancels
+function wrapController(ctrl: AbortController, requestId: string): AbortController {
+  const origAbort = ctrl.abort.bind(ctrl);
+  ctrl.abort = (reason?: any) => {
+    // eslint-disable-next-line no-console
+    console.warn(`[TT:abort-trace] requestId=${requestId} ABORT called`, {
+      reason,
+      stack: new Error('abort stack').stack,
+    });
+    return origAbort(reason);
+  };
+  // Also log when the signal flips to aborted (catches abort called via any path)
+  ctrl.signal.addEventListener('abort', () => {
+    // eslint-disable-next-line no-console
+    console.warn(`[TT:abort-trace] requestId=${requestId} signal aborted`, {
+      reason: ctrl.signal.reason,
+    });
+  });
+  return ctrl;
+}
+
 export function registerTranslationHandlers(bus: MessageBus, router: TranslationRouter): void {
   bus.register('translate-text-batch', async (msg: Extract<TranslateRequest, { kind: 'translate-text-batch' }>) => {
-    const ctrl = new AbortController();
+    const ctrl = wrapController(new AbortController(), msg.requestId);
     inflight.set(msg.requestId, ctrl);
     try {
       const { results } = await withKeepAlive(() => router.translateTextBatch({
@@ -53,6 +74,11 @@ export function registerTranslationHandlers(bus: MessageBus, router: Translation
 
   bus.register('cancel', async (msg: { requestId: string }) => {
     const ctrl = inflight.get(msg.requestId);
+    if (ctrl) {
+      // DEBUG: log who triggers abort so we can find phantom cancels
+      // eslint-disable-next-line no-console
+      console.warn('[TT:cancel] aborting requestId=' + msg.requestId, new Error('cancel stack').stack);
+    }
     ctrl?.abort();
     inflight.delete(msg.requestId);
     return { ok: true, kind: 'cancel-ack' };

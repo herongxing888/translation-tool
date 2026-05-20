@@ -4,6 +4,11 @@ const REDACT_KEYS = /^(apiKey|key|token|password|secret)$/i;
 
 function redact(obj: unknown): unknown {
   if (!obj || typeof obj !== 'object') return obj;
+  // Error has non-enumerable message/stack on prototype — Object.entries() misses them.
+  // Preserve them explicitly so error logs are useful.
+  if (obj instanceof Error) {
+    return { name: obj.name, message: obj.message, stack: obj.stack };
+  }
   if (Array.isArray(obj)) return obj.map(redact);
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
