@@ -75,6 +75,49 @@ describe('TranslationRouter', () => {
   });
 });
 
+describe('TranslationRouter LLM tertiary fallback', () => {
+  beforeEach(async () => {
+    mockChrome();
+    await new Promise<void>((resolve) => {
+      const r = indexedDB.deleteDatabase('TranslationCache');
+      r.onsuccess = () => resolve();
+      r.onerror = () => resolve();
+      r.onblocked = () => resolve();
+    });
+  });
+
+  it('uses deepseek as tertiary when both free engines fail and deepseek key is set', async () => {
+    const registry = new ProviderRegistry();
+
+    const bingTranslate = vi.fn(async () => { throw new Error('bing down'); });
+    const googleTranslate = vi.fn(async () => { throw new Error('google down'); });
+    const deepseekTranslate = vi.fn(async (b: string[]) => b.map((t) => `DS:${t}`));
+
+    registry.register({ id: 'bing', supports: ['text'], translateText: bingTranslate });
+    registry.register({ id: 'google-free', supports: ['text'], translateText: googleTranslate });
+    registry.register({ id: 'deepseek', supports: ['text'], translateText: deepseekTranslate });
+
+    const store = new SettingsStore();
+    await store.update({
+      providers: { webpage: 'bing', subtitle: 'bing', image: 'deepseek-vl' },
+      apiKeys: { deepseek: 'sk-test-key' },
+      freeEngineFallback: { primary: 'bing', secondary: 'google-free' },
+    } as any);
+
+    const router = new TranslationRouter({
+      registry, cache: new CacheManager({ maxSizeMB: 10 }), settings: store,
+    });
+
+    const result = await router.translateTextBatch({
+      contentType: 'webpage',
+      items: [{ id: '1', text: 'tertiary-fallback-test' }],
+    });
+
+    expect(deepseekTranslate).toHaveBeenCalled();
+    expect(result.results[0].translation).toBe('DS:tertiary-fallback-test');
+  });
+});
+
 describe('TranslationRouter.translateImage throttle', () => {
   it('limits concurrent VLM calls to 2', async () => {
     mockChrome();

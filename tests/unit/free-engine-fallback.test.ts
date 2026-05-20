@@ -48,8 +48,47 @@ describe('FreeEngineFallback', () => {
   it('times out slow primary and falls back to secondary', async () => {
     const primary = makeSlowProvider('bing', 200); // 200ms > 50ms timeout
     const secondary = makeProvider('google-free', 'ok');
-    const wrap = new FreeEngineFallback(primary, secondary, 50);
+    const wrap = new FreeEngineFallback(primary, secondary, undefined, 50);
     const out = await wrap.translateText(['hi'], 'zh-CN');
     expect(out[0]).toBe('[google-free]hi');
+  });
+});
+
+describe('FreeEngineFallback tertiary', () => {
+  it('calls tertiary when both free engines fail; tertiary succeeds', async () => {
+    const primary = makeProvider('bing', 'fail');
+    const secondary = makeProvider('google-free', 'fail');
+    const tertiary = makeProvider('deepseek', 'ok');
+    const wrap = new FreeEngineFallback(primary, secondary, tertiary);
+    const out = await wrap.translateText(['hi'], 'zh-CN');
+    expect(out[0]).toBe('[deepseek]hi');
+    expect(tertiary.translateText).toHaveBeenCalled();
+  });
+
+  it('throws aggregated error mentioning all 3 providers when all fail', async () => {
+    const primary = makeProvider('bing', 'fail');
+    const secondary = makeProvider('google-free', 'fail');
+    const tertiary = makeProvider('deepseek', 'fail');
+    const wrap = new FreeEngineFallback(primary, secondary, tertiary);
+    await expect(wrap.translateText(['hi'], 'zh-CN')).rejects.toThrow(/all providers failed/i);
+  });
+
+  it('does NOT call tertiary when primary succeeds', async () => {
+    const primary = makeProvider('bing', 'ok');
+    const secondary = makeProvider('google-free', 'ok');
+    const tertiary = makeProvider('deepseek', 'ok');
+    const wrap = new FreeEngineFallback(primary, secondary, tertiary);
+    await wrap.translateText(['hi'], 'zh-CN');
+    expect(tertiary.translateText).not.toHaveBeenCalled();
+  });
+
+  it('does NOT call tertiary when only primary fails (secondary works)', async () => {
+    const primary = makeProvider('bing', 'fail');
+    const secondary = makeProvider('google-free', 'ok');
+    const tertiary = makeProvider('deepseek', 'ok');
+    const wrap = new FreeEngineFallback(primary, secondary, tertiary);
+    const out = await wrap.translateText(['hi'], 'zh-CN');
+    expect(out[0]).toBe('[google-free]hi');
+    expect(tertiary.translateText).not.toHaveBeenCalled();
   });
 });

@@ -60,10 +60,19 @@ export class TranslationRouter {
     const settings = await this.deps.settings.get();
     const fb = settings.freeEngineFallback;
     if (providerId === fb.primary && this.deps.registry.has(fb.secondary) && providerId !== fb.secondary) {
-      return new FreeEngineFallback(
-        this.deps.registry.get(fb.primary),
-        this.deps.registry.get(fb.secondary),
-      );
+      const primary = this.deps.registry.get(fb.primary);
+      const secondary = this.deps.registry.get(fb.secondary);
+
+      const LLM_FALLBACK_PREFERENCE = ['deepseek', 'kimi'] as const;
+      let tertiary: import('./providers/types').TranslationProvider | undefined;
+      for (const id of LLM_FALLBACK_PREFERENCE) {
+        if (settings.apiKeys[id] && this.deps.registry.has(id)) {
+          tertiary = this.deps.registry.get(id);
+          break;
+        }
+      }
+
+      return new FreeEngineFallback(primary, secondary, tertiary);
     }
     return this.deps.registry.get(providerId);
   }
@@ -98,8 +107,16 @@ export class TranslationRouter {
     // 3. Call provider for misses.
     let fresh: string[] = [];
     if (missTexts.length > 0) {
+      if (req.signal?.aborted) {
+        // eslint-disable-next-line no-console
+        console.warn('[TT:router] signal already aborted before provider call', {
+          contentType: req.contentType,
+          itemCount: missTexts.length,
+          reason: req.signal.reason,
+        });
+      }
       req.signal?.throwIfAborted();
-      logger.debug('router', `translating ${missTexts.length} items via ${providerId}`);
+      logger.info('router', `translating ${missTexts.length} items via ${providerId}`);
       fresh = await provider.translateText(missTexts, 'zh-CN', req.signal);
     }
 
