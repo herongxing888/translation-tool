@@ -5,6 +5,8 @@ import { SettingsStore } from './settings-store';
 import { MessageBus } from './message-bus';
 import { registerTranslationHandlers } from './handlers/translation-handlers';
 import { registerYouTubeCacheHandlers } from './handlers/youtube-cache-handler';
+import { registerImageFetchHandler } from './handlers/image-fetch-handler';
+import { registerContextMenus } from './context-menus';
 import { BingFreeProvider } from './providers/bing-free';
 import { GoogleFreeProvider } from './providers/google-free';
 import { DeepSeekProvider } from './providers/deepseek';
@@ -37,6 +39,11 @@ async function reregisterProviders() {
 // and in later phases (YouTube cache in Phase 5, image fetch fallback in Phase 6).
 export const bus = new MessageBus();
 
+chrome.runtime.onInstalled.addListener(registerContextMenus);
+chrome.runtime.onStartup.addListener(registerContextMenus);
+// Also call once at SW boot in case neither fires (e.g., dev reload).
+registerContextMenus();
+
 reregisterProviders().then(() => {
   settings.subscribe((next, prev) => {
     const keysChanged =
@@ -51,6 +58,7 @@ reregisterProviders().then(() => {
 
   registerTranslationHandlers(bus, router);
   registerYouTubeCacheHandlers(bus, cache);
+  registerImageFetchHandler(bus);
   bus.listen();
 }).catch((e) => logger.error('sw', 'boot failed', e));
 
