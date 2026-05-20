@@ -8,12 +8,22 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 export function registerContextMenus(): void {
-  // chrome.contextMenus.create can throw on duplicate id; wrap to ignore.
-  try {
-    chrome.contextMenus.create({
-      id: 'tt-translate-image',
-      title: '翻译此图',
-      contexts: ['image'],
-    });
-  } catch (e) { logger.debug('menu', 'create threw (likely already exists)', e); }
+  // Idempotent: removeAll → create. chrome.contextMenus.create reports errors
+  // via chrome.runtime.lastError (NOT a thrown exception), so the previous
+  // try/catch did nothing. removeAll wipes any prior registration so we can
+  // safely call create multiple times (onInstalled + onStartup + module init).
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create(
+      {
+        id: 'tt-translate-image',
+        title: '翻译此图',
+        contexts: ['image'],
+      },
+      () => {
+        if (chrome.runtime.lastError) {
+          logger.warn('menu', 'create failed', chrome.runtime.lastError.message);
+        }
+      },
+    );
+  });
 }
