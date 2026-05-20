@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { parseJson3, fetchTimedtextDirect, type Cue } from '../../src/content/youtube/timedtext-fetcher';
 import fixture from '../fixtures/timedtext-sample.json';
 
-beforeEach(() => vi.restoreAllMocks());
+beforeEach(() => { vi.restoreAllMocks(); });
 
 describe('parseJson3', () => {
   it('joins segs and converts ms to seconds', () => {
@@ -22,7 +22,7 @@ describe('parseJson3', () => {
 
 describe('fetchTimedtextDirect', () => {
   it('fetches and parses json3 for a videoId', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(fixture), { status: 200 }));
+    const fetchMock = vi.fn<[string, RequestInit?], Promise<Response>>(async () => new Response(JSON.stringify(fixture), { status: 200 }));
     (globalThis as any).fetch = fetchMock;
     const cues = await fetchTimedtextDirect('VID123');
     expect(cues).toHaveLength(2);
