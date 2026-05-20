@@ -1,5 +1,6 @@
 import { extractTranslationUnits, injectTranslations, removeAllTranslations } from './dom-scanner';
 import { logger } from '../shared/logger';
+import { translateImage } from './image-translator';
 import type {
   TranslateRequest,
   TranslateTextResponse,
@@ -69,6 +70,10 @@ async function translatePage(): Promise<void> {
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.kind === 'toggle-translate-page') {
     translatePage().then(() => sendResponse({ ok: true, state }));
+    return true;
+  }
+  if (msg?.kind === 'context-menu-translate-image') {
+    translateImage(msg.srcUrl).then(() => sendResponse({ ok: true }));
     return true;
   }
   return undefined;
