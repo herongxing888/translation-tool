@@ -4,6 +4,7 @@ import { CacheManager } from './cache-manager';
 import { SettingsStore } from './settings-store';
 import { MessageBus } from './message-bus';
 import { registerTranslationHandlers } from './handlers/translation-handlers';
+import { registerYouTubeCacheHandlers } from './handlers/youtube-cache-handler';
 import { BingFreeProvider } from './providers/bing-free';
 import { GoogleFreeProvider } from './providers/google-free';
 import { DeepSeekProvider } from './providers/deepseek';
@@ -40,6 +41,7 @@ reregisterProviders().then(() => {
   });
 
   registerTranslationHandlers(bus, router);
+  registerYouTubeCacheHandlers(bus, cache);
   bus.listen();
 }).catch((e) => logger.error('sw', 'boot failed', e));
 
