@@ -94,8 +94,14 @@ function isLeafTextParent(el: HTMLElement): boolean {
 }
 
 function isTranslatable(text: string): boolean {
-  // Skip pure digits, pure punctuation, currency-only strings with no letters.
-  return /[A-Za-z]/.test(text);
+  // Must contain Latin letters (skips pure digits / punctuation / currency).
+  if (!/[A-Za-z]/.test(text)) return false;
+  // Skip text dominated by CJK (e.g. YouTube auto-translated descriptions) —
+  // we only translate en→zh-CN, so if it's already mostly Chinese, leave it.
+  const latin = (text.match(/[A-Za-z]/g) || []).length;
+  const cjk = (text.match(/[㐀-鿿豈-﫿぀-ヿ]/g) || []).length;
+  if (cjk > latin) return false;
+  return true;
 }
 
 const TRANSLATION_ATTR = 'data-tt-translation-for';
