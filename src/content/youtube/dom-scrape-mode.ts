@@ -3,6 +3,22 @@ import type { Settings } from '../../shared/settings-schema';
 import { logger } from '../../shared/logger';
 import type { TranslateRequest, TranslateTextResponse, TranslateErrorResponse } from '../../shared/messages';
 
+// We must keep the native caption rendered (it's our data source via MutationObserver),
+// but visually hide it so our bilingual overlay doesn't get a duplicate English line below.
+const HIDE_STYLE_ID = 'tt-hide-native-cc';
+
+function hideNativeCaptionsVisually(): void {
+  if (document.getElementById(HIDE_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = HIDE_STYLE_ID;
+  style.textContent = `.caption-window, .ytp-caption-window-container { opacity: 0 !important; }`;
+  document.head.appendChild(style);
+}
+
+function restoreNativeCaptionsVisibility(): void {
+  document.getElementById(HIDE_STYLE_ID)?.remove();
+}
+
 /** Watch YouTube's own caption segments, send each new line to background for translation,
  *  then render via OverlayRenderer. Fallback when timedtext fetch fails entirely.
  */
@@ -19,6 +35,7 @@ export class DomScrapeMode {
 
   mount(videoContainer: HTMLElement): void {
     this.renderer.mount(videoContainer);
+    hideNativeCaptionsVisually();
     const target = document.querySelector('#movie_player') ?? document.body;
     this.observer = new MutationObserver(() => this.tick());
     this.observer.observe(target, { childList: true, subtree: true, characterData: true });
@@ -29,6 +46,7 @@ export class DomScrapeMode {
     this.observer?.disconnect();
     this.observer = null;
     this.renderer.unmount();
+    restoreNativeCaptionsVisibility();
   }
 
   updateStyle(style: Settings['subtitleStyle']): void {

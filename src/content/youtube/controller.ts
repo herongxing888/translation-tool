@@ -38,6 +38,24 @@ function videoContainer(): HTMLElement | null {
     ?? document.querySelector<HTMLElement>('#movie_player');
 }
 
+// Switch YouTube native captions to the English track so DOM-scrape mode reads
+// English, not whatever translated language the user previously selected
+// (e.g. zh-CN) — otherwise we'd "translate" Chinese back to Chinese.
+function forceEnglishCaptionTrack(): void {
+  const player = document.querySelector('#movie_player') as unknown as {
+    getOption?: (...a: unknown[]) => { languageCode?: string } | undefined;
+    setOption?: (...a: unknown[]) => void;
+  } | null;
+  if (!player?.setOption) return;
+  try {
+    const cur = player.getOption?.('captions', 'track');
+    if (cur?.languageCode === 'en') return;
+    player.setOption('captions', 'track', { languageCode: 'en' });
+  } catch (e) {
+    logger.warn('yt', 'force English track failed', (e as Error).message);
+  }
+}
+
 function showToast(text: string): void {
   const t = document.createElement('div');
   t.textContent = text;
@@ -73,6 +91,7 @@ async function startTranslation(): Promise<void> {
     if (!container) { showToast('此视频无英文字幕轨道。'); return; }
     const ccBtn = document.querySelector<HTMLButtonElement>('.ytp-subtitles-button');
     if (ccBtn?.getAttribute('aria-pressed') !== 'true') ccBtn?.click();
+    forceEnglishCaptionTrack();
     liveMode = new DomScrapeMode(settings, videoId);
     liveMode.mount(container);
     state = 'active';
