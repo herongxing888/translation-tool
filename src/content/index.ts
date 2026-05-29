@@ -250,6 +250,7 @@ async function bootFloatingButton(): Promise<void> {
   if (floatingApi) return;
   if (!shouldMount()) return;
   const s = await readSettings();
+  if (floatingApi) return;
   if (!s.ui.floatingButton.enabled) return;
 
   floatingApi = mountFloatingButton({
@@ -262,6 +263,7 @@ async function bootFloatingButton(): Promise<void> {
     },
     onOpenSettings: () => chrome.runtime.openOptionsPage(),
   });
+  unsubFloatingState?.();
   unsubFloatingState = subscribeStateChange((next) => floatingApi?.notifyStateChanged(next));
 }
 
