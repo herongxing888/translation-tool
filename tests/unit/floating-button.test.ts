@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterAll } from 'vitest';
+import { vi } from 'vitest';
 import { mountFloatingButton } from '../../src/content/floating-button';
 import { shouldMount } from '../../src/content/floating-button';
 
@@ -117,5 +118,75 @@ describe('shouldMount', () => {
   it('returns true on non-watch youtube pages (e.g. homepage)', () => {
     setLocation('https://www.youtube.com/');
     expect(shouldMount()).toBe(true);
+  });
+});
+
+function pointerEvent(type: string, x: number, y: number) {
+  // Fallback when PointerEvent isn't constructible: dispatch a MouseEvent
+  // that carries the same fields used by the implementation.
+  try {
+    return new PointerEvent(type, {
+      pointerId: 1,
+      clientX: x,
+      clientY: y,
+      bubbles: true,
+      cancelable: true,
+    });
+  } catch {
+    return new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true });
+  }
+}
+
+function getFab(): HTMLElement {
+  // The FAB sits inside a closed shadow root which we can't query from outside.
+  // The implementation also stores the FAB reference on the host for test access.
+  const host = document.getElementById('__tt-floating-host')! as HTMLElement & {
+    __ttFab?: HTMLElement;
+  };
+  return host.__ttFab!;
+}
+
+describe('FAB pointer behavior', () => {
+  it('treats pointerdown→up with <3px movement as a click (opens panel via onToggle? NO — opens panel)', () => {
+    const onToggle = vi.fn();
+    mountFloatingButton({ ...defaultOpts(), onToggle });
+    const fab = getFab();
+
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+
+    // Click opens panel (not toggle translate directly)
+    // Panel toggle is observed indirectly: a subsequent click closes it.
+    // Here we only assert that onToggle is NOT called (panel != translate).
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('treats pointerdown→move>3px→up as a drag (no click, position written)', () => {
+    const onPositionChange = vi.fn();
+    mountFloatingButton({ ...defaultOpts(), onPositionChange });
+    const fab = getFab();
+
+    fab.dispatchEvent(pointerEvent('pointerdown', 1000, 700));
+    document.dispatchEvent(pointerEvent('pointermove', 500, 400));
+    document.dispatchEvent(pointerEvent('pointerup', 500, 400));
+
+    expect(onPositionChange).toHaveBeenCalledTimes(1);
+    const pos = onPositionChange.mock.calls[0][0];
+    expect(pos).toHaveProperty('rightOffset');
+    expect(pos).toHaveProperty('bottomOffset');
+    expect(pos.rightOffset).toBeGreaterThanOrEqual(0);
+    expect(pos.bottomOffset).toBeGreaterThanOrEqual(0);
+  });
+
+  it('pointercancel during drag does not write position', () => {
+    const onPositionChange = vi.fn();
+    mountFloatingButton({ ...defaultOpts(), onPositionChange });
+    const fab = getFab();
+
+    fab.dispatchEvent(pointerEvent('pointerdown', 1000, 700));
+    document.dispatchEvent(pointerEvent('pointermove', 500, 400));
+    document.dispatchEvent(pointerEvent('pointercancel', 500, 400));
+
+    expect(onPositionChange).not.toHaveBeenCalled();
   });
 });
