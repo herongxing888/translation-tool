@@ -1,6 +1,11 @@
 export type TextProviderId = 'bing' | 'google-free' | 'deepseek' | 'kimi';
 export type ImageProviderId = 'deepseek-vl' | 'kimi-vision';
 
+export interface FloatingButtonPosition {
+  rightOffset: number;
+  bottomOffset: number;
+}
+
 export interface Settings {
   providers: {
     webpage: TextProviderId;
@@ -19,6 +24,12 @@ export interface Settings {
   };
   cache: {
     maxSizeMB: number;
+  };
+  ui: {
+    floatingButton: {
+      enabled: boolean;
+      position: FloatingButtonPosition;
+    };
   };
 }
 
@@ -40,5 +51,11 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   cache: {
     maxSizeMB: 200,
+  },
+  ui: {
+    floatingButton: {
+      enabled: true,
+      position: { rightOffset: 24, bottomOffset: 24 },
+    },
   },
 };

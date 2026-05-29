@@ -51,6 +51,7 @@ function collect(): Settings {
       showOriginal: $<HTMLInputElement>('sub-showoriginal').checked,
     },
     cache: { maxSizeMB: Number($<HTMLInputElement>('cache-size').value) },
+    ui: DEFAULT_SETTINGS.ui,
   };
 }
 
