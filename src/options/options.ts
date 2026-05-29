@@ -26,6 +26,7 @@ function populate(s: Settings) {
   $<HTMLSelectElement>('sub-position').value = s.subtitleStyle.position;
   $<HTMLInputElement>('sub-showoriginal').checked = s.subtitleStyle.showOriginal;
   $<HTMLInputElement>('cache-size').value = String(s.cache.maxSizeMB);
+  $<HTMLInputElement>('ui-floating-enabled').checked = s.ui.floatingButton.enabled;
 }
 
 function collect(): Settings {
@@ -51,13 +52,21 @@ function collect(): Settings {
       showOriginal: $<HTMLInputElement>('sub-showoriginal').checked,
     },
     cache: { maxSizeMB: Number($<HTMLInputElement>('cache-size').value) },
-    // TODO(Task 10): replace with real read/write — current placeholder loses any user-dragged position on save
-    ui: DEFAULT_SETTINGS.ui,
+    ui: {
+      floatingButton: {
+        enabled: $<HTMLInputElement>('ui-floating-enabled').checked,
+        position: storedFloatingPosition,
+      },
+    },
   };
 }
 
+let storedFloatingPosition = DEFAULT_SETTINGS.ui.floatingButton.position;
+
 (async () => {
-  populate(await loadSettings());
+  const initial = await loadSettings();
+  storedFloatingPosition = initial.ui.floatingButton.position;
+  populate(initial);
 
   $<HTMLButtonElement>('save').addEventListener('click', async () => {
     const s = collect();
