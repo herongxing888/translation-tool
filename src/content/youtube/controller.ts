@@ -126,7 +126,10 @@ async function startTranslation(): Promise<void> {
   renderer.mount(container);
 
   const translator = new RollingTranslator({
-    cues, seed, lookAheadSec: 30, maxBatch: 20,
+    cues, seed,
+    lookAheadSec: 60,   // priority horizon (next 60s near playhead)
+    maxBatch: 30,       // larger context blocks → better cross-line translation
+    concurrency: 3,     // 3 LLM batches in flight; whole video translates in ~10-30s
     sendBatch: async (items) => {
       const req: TranslateRequest = {
         kind: 'translate-text-batch',
