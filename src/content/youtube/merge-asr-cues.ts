@@ -73,14 +73,16 @@ export function mergeAsrCues(cues: Cue[], opts: MergeOpts = DEFAULT_MERGE_OPTS):
   }
 
   function shouldFlushBeforeAppending(nextCue: Cue): boolean {
-    const first = firstWord(nextCue.text).toLowerCase();
+    const firstRaw = firstWord(nextCue.text);
+    const first = firstRaw.toLowerCase();
     const isConjunction = CONJUNCTION_WORDS.has(first);
     const newEnd = nextCue.start + nextCue.dur;
+    const gap = nextCue.start - groupEnd;
     const wouldExceedDur = newEnd - groupStart > opts.maxDurSec;
     const wouldExceedWords =
       wordCount(groupText) + wordCount(nextCue.text) > opts.maxWords;
 
-    // Conjunction rule: a continuation word (and/but/with/the/...) forces a
+    // 1. Conjunction rule: a continuation word (and/but/with/the/...) forces a
     // merge UNLESS a hard cap (dur/words) would be exceeded. This overrides
     // both the gap rule and the sentence-end-of-previous rule, because in
     // practice ASR adds spurious periods mid-sentence and dramatic pauses
@@ -91,10 +93,24 @@ export function mergeAsrCues(cues: Cue[], opts: MergeOpts = DEFAULT_MERGE_OPTS):
       return false;
     }
 
+    // 2-5. Standard flush triggers.
     if (SENTENCE_END.test(groupText)) return true;
-    if (nextCue.start - groupEnd > opts.maxGapSec) return true;
+    if (gap > opts.maxGapSec) return true;
     if (wouldExceedDur) return true;
     if (wouldExceedWords) return true;
+
+    // 6. Uppercase soft-boundary signal: a capitalized first word + a group
+    // that's already sentence-sized (>=4 words) + a noticeable pause
+    // (> maxGap/2) is a likely sentence boundary even without punctuation.
+    // ASR often omits the period; this catches the omission.
+    if (
+      /^[A-Z]/.test(firstRaw) &&
+      wordCount(groupText) >= 4 &&
+      gap > opts.maxGapSec / 2
+    ) {
+      return true;
+    }
+
     return false;
   }
 

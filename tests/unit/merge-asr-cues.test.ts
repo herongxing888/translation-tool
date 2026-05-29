@@ -148,4 +148,20 @@ describe('mergeAsrCues', () => {
     expect(out[0].text).toBe('one two three four five six seven eight');
     expect(out[1].text).toBe('and nine ten');
   });
+
+  it('splits on capitalized first word + sufficient group + mid-sized gap', () => {
+    const out = mergeAsrCues([
+      cue(0.0, 1.0, 'we finished the report yesterday'), // 5 words
+      cue(2.5, 1.0, 'She agreed to publish it'),         // 1.5s gap (> 2.5/2), Capital
+    ]);
+    expect(out).toHaveLength(2);
+  });
+
+  it('does not split on capitalized first word when group is too short', () => {
+    const out = mergeAsrCues([
+      cue(0.0, 1.0, 'hello there'),     // only 2 words
+      cue(2.5, 1.0, 'She agreed'),       // capital, 1.5s gap
+    ]);
+    expect(out).toHaveLength(1);
+  });
 });
