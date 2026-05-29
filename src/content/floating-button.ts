@@ -40,7 +40,13 @@ export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
   const existing = document.getElementById(HOST_ID);
   if (existing) existing.remove();
 
-  const host = document.createElement('div') as HTMLElement & { __ttFab?: HTMLElement };
+  const host = document.createElement('div') as HTMLElement & {
+    __ttFab?: HTMLElement;
+    __ttPanel?: HTMLElement;
+    __ttConfirm?: HTMLButtonElement;
+    __ttStatus?: HTMLElement;
+    __ttSettingsLink?: HTMLAnchorElement;
+  };
   host.id = HOST_ID;
   host.style.cssText = 'all:initial;';
   const shadow = host.attachShadow({ mode: 'closed' });
@@ -63,6 +69,76 @@ export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
   root.appendChild(fab);
 
   host.__ttFab = fab;
+
+  // ----- Panel -----
+  const panel = document.createElement('div');
+  panel.className = 'tt-panel';
+  panel.setAttribute('hidden', '');
+  const statusEl = document.createElement('div');
+  statusEl.className = 'tt-status';
+  panel.appendChild(statusEl);
+  const confirmBtn = document.createElement('button');
+  confirmBtn.className = 'tt-confirm';
+  panel.appendChild(confirmBtn);
+  const settingsLink = document.createElement('a');
+  settingsLink.className = 'tt-settings';
+  settingsLink.href = '#';
+  settingsLink.textContent = '⚙ 打开设置';
+  panel.appendChild(settingsLink);
+  root.appendChild(panel);
+
+  host.__ttPanel = panel;
+  host.__ttConfirm = confirmBtn;
+  host.__ttStatus = statusEl;
+  host.__ttSettingsLink = settingsLink;
+
+  let currentState: PageState = opts.initialState;
+
+  function renderPanelCopy() {
+    if (currentState === 'observing') {
+      statusEl.textContent = '已翻译，点击还原原文';
+      confirmBtn.textContent = '还原原文';
+    } else {
+      statusEl.textContent = '准备翻译当前页面';
+      confirmBtn.textContent = '翻译当前页面';
+    }
+  }
+  renderPanelCopy();
+
+  function openPanel() {
+    renderPanelCopy();
+    panel.removeAttribute('hidden');
+  }
+  function closePanel() {
+    panel.setAttribute('hidden', '');
+  }
+
+  confirmBtn.addEventListener('click', () => {
+    opts.onToggle();
+    closePanel();
+  });
+
+  settingsLink.addEventListener('click', (e) => {
+    e.preventDefault();
+    opts.onOpenSettings();
+    closePanel();
+  });
+
+  function onDocPointerDown(ev: PointerEvent | MouseEvent) {
+    if (panel.hasAttribute('hidden')) return;
+    // composedPath includes shadow DOM; if event is inside our host, ignore
+    const path = (ev as unknown as { composedPath?: () => EventTarget[] }).composedPath
+      ? (ev as unknown as { composedPath: () => EventTarget[] }).composedPath()
+      : [];
+    if (path.includes(host)) return;
+    closePanel();
+  }
+  document.addEventListener('pointerdown', onDocPointerDown);
+
+  function onKeyDown(ev: KeyboardEvent) {
+    if (ev.key === 'Escape') closePanel();
+  }
+  document.addEventListener('keydown', onKeyDown);
 
   let position = clampPosition(opts.initialPosition);
   applyPosition(root, position);
@@ -140,9 +216,9 @@ export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
   }
   window.addEventListener('resize', onResize);
 
-  // ----- Panel (filled in Task 8) -----
   function togglePanel() {
-    // placeholder
+    if (panel.hasAttribute('hidden')) openPanel();
+    else closePanel();
   }
 
   (document.documentElement ?? document.body).appendChild(host);
@@ -150,11 +226,14 @@ export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
   return {
     unmount() {
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('pointerdown', onDocPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
       detachDragListeners();
       host.remove();
     },
-    notifyStateChanged(_state) {
-      // implemented in Task 8
+    notifyStateChanged(next) {
+      currentState = next;
+      if (!panel.hasAttribute('hidden')) renderPanelCopy();
     },
   };
 }

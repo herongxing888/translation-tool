@@ -191,3 +191,108 @@ describe('FAB pointer behavior', () => {
     expect(onPositionChange).not.toHaveBeenCalled();
   });
 });
+
+function getPanel(): HTMLElement {
+  const host = document.getElementById('__tt-floating-host')! as HTMLElement & {
+    __ttPanel?: HTMLElement;
+  };
+  return host.__ttPanel!;
+}
+
+function getConfirmButton(): HTMLButtonElement {
+  const host = document.getElementById('__tt-floating-host')! as HTMLElement & {
+    __ttConfirm?: HTMLButtonElement;
+  };
+  return host.__ttConfirm!;
+}
+
+function getStatusEl(): HTMLElement {
+  const host = document.getElementById('__tt-floating-host')! as HTMLElement & {
+    __ttStatus?: HTMLElement;
+  };
+  return host.__ttStatus!;
+}
+
+describe('panel state display', () => {
+  it('panel is hidden initially', () => {
+    mountFloatingButton(defaultOpts());
+    const panel = getPanel();
+    expect(panel.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('clicking FAB toggles panel visibility', () => {
+    mountFloatingButton(defaultOpts());
+    const fab = getFab();
+    const panel = getPanel();
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    expect(panel.hasAttribute('hidden')).toBe(false);
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    expect(panel.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('shows idle copy when state is idle', () => {
+    mountFloatingButton({ ...defaultOpts(), initialState: 'idle' });
+    const fab = getFab();
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    expect(getStatusEl().textContent).toBe('准备翻译当前页面');
+    expect(getConfirmButton().textContent).toBe('翻译当前页面');
+  });
+
+  it('shows observing copy when state is observing', () => {
+    mountFloatingButton({ ...defaultOpts(), initialState: 'observing' });
+    const fab = getFab();
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    expect(getStatusEl().textContent).toBe('已翻译，点击还原原文');
+    expect(getConfirmButton().textContent).toBe('还原原文');
+  });
+
+  it('confirm button calls onToggle and closes panel', () => {
+    const onToggle = vi.fn();
+    mountFloatingButton({ ...defaultOpts(), onToggle });
+    const fab = getFab();
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    const panel = getPanel();
+    const confirm = getConfirmButton();
+    confirm.click();
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(panel.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('notifyStateChanged updates panel copy on next open', () => {
+    const api = mountFloatingButton({ ...defaultOpts(), initialState: 'idle' });
+    const fab = getFab();
+    api.notifyStateChanged('observing');
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    expect(getStatusEl().textContent).toBe('已翻译，点击还原原文');
+  });
+
+  it('Escape key closes panel', () => {
+    mountFloatingButton(defaultOpts());
+    const fab = getFab();
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    expect(getPanel().hasAttribute('hidden')).toBe(false);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(getPanel().hasAttribute('hidden')).toBe(true);
+  });
+
+  it('settings link calls onOpenSettings and closes panel', () => {
+    const onOpenSettings = vi.fn();
+    mountFloatingButton({ ...defaultOpts(), onOpenSettings });
+    const fab = getFab();
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    const host = document.getElementById('__tt-floating-host')! as HTMLElement & {
+      __ttSettingsLink?: HTMLAnchorElement;
+    };
+    host.__ttSettingsLink!.click();
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(getPanel().hasAttribute('hidden')).toBe(true);
+  });
+});
