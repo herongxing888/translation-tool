@@ -42,7 +42,7 @@ export function subscribeStateChange(cb: StateSubscriber): () => void {
 function setState(next: PageState): void {
   if (state === next) return;
   state = next;
-  for (const s of stateSubscribers) {
+  for (const s of [...stateSubscribers]) {
     try { s(next); } catch (e) { logger.warn('content', 'state subscriber threw', e); }
   }
 }
