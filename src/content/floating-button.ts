@@ -1,11 +1,8 @@
 import floatingButtonCss from './styles/floating-button.css?inline';
+import type { PageState } from './index';
+import type { FloatingButtonPosition } from '../shared/settings-schema';
 
-export type PageState = 'idle' | 'observing';
-
-export interface FloatingButtonPosition {
-  rightOffset: number;
-  bottomOffset: number;
-}
+export type { PageState, FloatingButtonPosition };
 
 export interface MountOptions {
   initialState: PageState;
