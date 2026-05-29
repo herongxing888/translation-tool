@@ -12,8 +12,8 @@ import type {
 // State
 // ---------------------------------------------------------------------------
 
-type State = 'idle' | 'observing';
-let state: State = 'idle';
+export type PageState = 'idle' | 'observing';
+let state: PageState = 'idle';
 
 let observer: IntersectionObserver | null = null;
 let allUnits: Map<string, TranslationUnit> = new Map();
@@ -24,11 +24,34 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let activeRequestId: string | null = null;
 let errorAlertedThisSession = false;
 
+type StateSubscriber = (next: PageState) => void;
+const stateSubscribers: StateSubscriber[] = [];
+
+export function getPageState(): PageState {
+  return state;
+}
+
+export function subscribeStateChange(cb: StateSubscriber): () => void {
+  stateSubscribers.push(cb);
+  return () => {
+    const i = stateSubscribers.indexOf(cb);
+    if (i >= 0) stateSubscribers.splice(i, 1);
+  };
+}
+
+function setState(next: PageState): void {
+  if (state === next) return;
+  state = next;
+  for (const s of stateSubscribers) {
+    try { s(next); } catch (e) { logger.warn('content', 'state subscriber threw', e); }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Core lazy-translation logic
 // ---------------------------------------------------------------------------
 
-function toggleTranslate(): void {
+export function toggleTranslate(): void {
   if (state === 'observing') {
     stopAndRestore();
     return;
@@ -46,7 +69,7 @@ function toggleTranslate(): void {
   inflightIds = new Set();
   translatedIds = new Set();
   errorAlertedThisSession = false;
-  state = 'observing';
+  setState('observing');
 
   observer = new IntersectionObserver(onIntersect, { rootMargin: '300px 0px' });
   for (const unit of allUnits.values()) {
@@ -137,7 +160,7 @@ function stopAndRestore(): void {
     activeRequestId = null;
   }
   removeAllTranslations();
-  state = 'idle';
+  setState('idle');
 }
 
 // ---------------------------------------------------------------------------
