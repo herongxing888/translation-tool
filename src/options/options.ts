@@ -69,6 +69,8 @@ let storedFloatingPosition = DEFAULT_SETTINGS.ui.floatingButton.position;
   populate(initial);
 
   $<HTMLButtonElement>('save').addEventListener('click', async () => {
+    const fresh = await loadSettings();
+    storedFloatingPosition = fresh.ui.floatingButton.position;
     const s = collect();
     await saveSettings(s);
     const status = $('status');
