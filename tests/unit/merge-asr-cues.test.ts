@@ -118,4 +118,34 @@ describe('mergeAsrCues', () => {
   it('default maxGapSec is 2.5 (tolerate dramatic pauses)', () => {
     expect(DEFAULT_MERGE_OPTS.maxGapSec).toBe(2.5);
   });
+
+  it('keeps conjunction-led cue glued to prior group even past maxGapSec', () => {
+    const out = mergeAsrCues([
+      cue(0.0, 1.0, 'but i got demoted'),
+      cue(1.5, 1.0, 'for being too generous'),
+      cue(4.3, 0.7, 'with the gravy'), // 1.8s gap, but "with" is a conjunction
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0].text).toBe('but i got demoted for being too generous with the gravy');
+  });
+
+  it('hard maxDurSec cap still flushes even when next starts with a conjunction', () => {
+    const out = mergeAsrCues([
+      cue(0.0, 4.0, 'a long first chunk that runs for four seconds'),
+      cue(4.0, 4.0, 'another chunk filling the budget right up'),
+      cue(8.0, 2.0, 'with another bit'),
+    ], { ...DEFAULT_MERGE_OPTS, maxDurSec: 8 });
+    expect(out).toHaveLength(2);
+    expect(out[1].text).toBe('with another bit');
+  });
+
+  it('hard maxWords cap still flushes even when next starts with a conjunction', () => {
+    const out = mergeAsrCues([
+      cue(0.0, 1.0, 'one two three four five six seven eight'),
+      cue(1.0, 1.0, 'and nine ten'),
+    ], { ...DEFAULT_MERGE_OPTS, maxWords: 10 });
+    expect(out).toHaveLength(2);
+    expect(out[0].text).toBe('one two three four five six seven eight');
+    expect(out[1].text).toBe('and nine ten');
+  });
 });

@@ -18,10 +18,26 @@ export const DEFAULT_MERGE_OPTS: MergeOpts = {
 // Sentence-final punctuation (Latin + CJK).
 const SENTENCE_END = /[.!?。！？]\s*$/;
 
+// Lowercase tokens that, when they LEAD the next cue, strongly signal the cue
+// is a syntactic continuation of the prior group. Conjunctions, prepositions,
+// articles, relative pronouns — words that almost never start a new sentence.
+// Letting these override the gap rule rescues stranded continuations like
+// "with the gravy" or "and then he said" from being translated in isolation.
+const CONJUNCTION_WORDS = new Set<string>([
+  'and', 'but', 'so', 'or', 'with', 'for', 'to', 'the', 'a', 'an',
+  'of', 'in', 'on', 'at', 'that', 'which', 'who', 'when', 'because',
+  'from', 'by', 'into', 'onto', 'about', 'as', 'if', 'than', 'then',
+  'though', 'until', 'while',
+]);
+
 function wordCount(text: string): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
   return trimmed.split(/\s+/).length;
+}
+
+function firstWord(text: string): string {
+  return text.trim().split(/\s+/)[0] ?? '';
 }
 
 /**
@@ -57,12 +73,28 @@ export function mergeAsrCues(cues: Cue[], opts: MergeOpts = DEFAULT_MERGE_OPTS):
   }
 
   function shouldFlushBeforeAppending(nextCue: Cue): boolean {
+    const first = firstWord(nextCue.text).toLowerCase();
+    const isConjunction = CONJUNCTION_WORDS.has(first);
+    const newEnd = nextCue.start + nextCue.dur;
+    const wouldExceedDur = newEnd - groupStart > opts.maxDurSec;
+    const wouldExceedWords =
+      wordCount(groupText) + wordCount(nextCue.text) > opts.maxWords;
+
+    // Conjunction rule: a continuation word (and/but/with/the/...) forces a
+    // merge UNLESS a hard cap (dur/words) would be exceeded. This overrides
+    // both the gap rule and the sentence-end-of-previous rule, because in
+    // practice ASR adds spurious periods mid-sentence and dramatic pauses
+    // often precede the rest of the same clause.
+    if (isConjunction) {
+      if (wouldExceedDur) return true;
+      if (wouldExceedWords) return true;
+      return false;
+    }
+
     if (SENTENCE_END.test(groupText)) return true;
     if (nextCue.start - groupEnd > opts.maxGapSec) return true;
-    const newEnd = nextCue.start + nextCue.dur;
-    if (newEnd - groupStart > opts.maxDurSec) return true;
-    const wc = wordCount(groupText) + wordCount(nextCue.text);
-    if (wc > opts.maxWords) return true;
+    if (wouldExceedDur) return true;
+    if (wouldExceedWords) return true;
     return false;
   }
 
