@@ -3,9 +3,20 @@ import { DEFAULT_SETTINGS, type Settings, type TextProviderId, type ImageProvide
 const STORAGE_KEY = 'settings';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+function deepMergeDefaults<T>(base: T, patch: unknown): T {
+  if (patch === undefined || patch === null) return base;
+  if (typeof base !== 'object' || base === null) return patch as T;
+  if (Array.isArray(base)) return patch as T;
+  const out: Record<string, unknown> = { ...(base as object) };
+  for (const [k, v] of Object.entries(patch as object)) {
+    out[k] = deepMergeDefaults((base as Record<string, unknown>)[k], v);
+  }
+  return out as T;
+}
+
 async function loadSettings(): Promise<Settings> {
   const r = await chrome.storage.local.get(STORAGE_KEY);
-  return { ...DEFAULT_SETTINGS, ...(r[STORAGE_KEY] ?? {}) };
+  return deepMergeDefaults(DEFAULT_SETTINGS, r[STORAGE_KEY] ?? {});
 }
 
 async function saveSettings(s: Settings): Promise<void> {

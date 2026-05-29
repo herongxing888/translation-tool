@@ -37,6 +37,8 @@
 
 .tt-panel {
   position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
   width: 240px;
   background: #ffffff;
   border-radius: 10px;

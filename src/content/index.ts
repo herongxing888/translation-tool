@@ -201,6 +201,13 @@ function onRouteChange() {
   if (state === 'observing') {
     stopAndRestore();
   }
+  // Re-evaluate floating-button skip conditions: SPA may have navigated to a
+  // URL like youtube.com/watch where we no longer want the FAB.
+  if (floatingApi && !shouldMount()) {
+    unmountFloatingButton();
+  } else if (!floatingApi && shouldMount()) {
+    void bootFloatingButton();
+  }
 }
 
 history.pushState = function (...args: Parameters<typeof history.pushState>) {
