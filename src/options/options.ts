@@ -51,6 +51,7 @@ function collect(): Settings {
       showOriginal: $<HTMLInputElement>('sub-showoriginal').checked,
     },
     cache: { maxSizeMB: Number($<HTMLInputElement>('cache-size').value) },
+    // TODO(Task 10): replace with real read/write — current placeholder loses any user-dragged position on save
     ui: DEFAULT_SETTINGS.ui,
   };
 }
