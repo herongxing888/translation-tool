@@ -149,14 +149,15 @@ new MutationObserver(() => {
 }).observe(document.body, { childList: true, subtree: true });
 
 // Bus messages.
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+// IMPORTANT: do NOT return true here. The webpage content script (src/content/index.ts)
+// also listens for 'toggle-translate-page' on YouTube tabs and responds via sendResponse.
+// If both listeners return true, Chrome can only deliver one sendResponse to the sender —
+// the other side raises "message channel closed before a response was received".
+chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.kind === 'toggle-translate-page') {
     (state === 'active' ? stopTranslation() : startTranslation())
-      .then(() => sendResponse({ ok: true, state }))
-      .catch((e) => sendResponse({ ok: false, error: String(e) }));
-    return true;
+      .catch((e) => logger.warn('yt', 'toggle failed', e));
   }
-  return undefined;
 });
 
 // Live style update from Options page.
