@@ -131,9 +131,10 @@ function pointerEvent(type: string, x: number, y: number) {
       clientY: y,
       bubbles: true,
       cancelable: true,
+      composed: true,
     });
   } catch {
-    return new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true });
+    return new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, composed: true });
   }
 }
 

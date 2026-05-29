@@ -72,13 +72,17 @@ export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
   let phase: Phase = 'idle';
   let startX = 0;
   let startY = 0;
-  let startPos: FloatingButtonPosition = position;
+  let startPos!: FloatingButtonPosition;
 
   function onPointerDown(ev: PointerEvent | MouseEvent) {
+    if (phase !== 'idle') return;
     phase = 'pending';
     startX = ev.clientX;
     startY = ev.clientY;
     startPos = position;
+    if ('pointerId' in ev && typeof fab.setPointerCapture === 'function') {
+      try { fab.setPointerCapture(ev.pointerId); } catch { /* not supported */ }
+    }
     document.addEventListener('pointermove', onPointerMove);
     document.addEventListener('pointerup', onPointerUp);
     document.addEventListener('pointercancel', onPointerCancel);
