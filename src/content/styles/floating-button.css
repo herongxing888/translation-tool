@@ -1,0 +1,101 @@
+:host {
+  all: initial;
+}
+
+.tt-root {
+  position: fixed;
+  z-index: 2147483647;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+               "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  color: #1f2937;
+}
+
+.tt-fab {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: none;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  touch-action: none;
+  user-select: none;
+}
+.tt-fab:active {
+  cursor: grabbing;
+}
+.tt-fab img {
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
+}
+
+.tt-panel {
+  position: absolute;
+  width: 240px;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  padding: 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tt-panel[hidden] {
+  display: none;
+}
+
+.tt-status {
+  font-size: 13px;
+  color: #4b5563;
+  line-height: 1.5;
+}
+
+.tt-confirm {
+  height: 36px;
+  border: none;
+  border-radius: 6px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.tt-confirm:hover {
+  background: #1d4ed8;
+}
+
+.tt-settings {
+  font-size: 12px;
+  color: #6b7280;
+  text-decoration: none;
+  text-align: center;
+}
+.tt-settings:hover {
+  color: #2563eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  .tt-root {
+    color: #e5e7eb;
+  }
+  .tt-fab {
+    background: #1f2937;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  }
+  .tt-panel {
+    background: #1f2937;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+  .tt-status {
+    color: #d1d5db;
+  }
+  .tt-settings {
+    color: #9ca3af;
+  }
+}
