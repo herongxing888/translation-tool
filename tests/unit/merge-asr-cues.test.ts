@@ -114,4 +114,8 @@ describe('mergeAsrCues', () => {
     expect(out[0].start).toBe(2.0);
     expect(out[0].dur).toBeCloseTo(3.0, 5);
   });
+
+  it('default maxGapSec is 2.5 (tolerate dramatic pauses)', () => {
+    expect(DEFAULT_MERGE_OPTS.maxGapSec).toBe(2.5);
+  });
 });

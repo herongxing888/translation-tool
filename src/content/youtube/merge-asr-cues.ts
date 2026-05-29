@@ -9,7 +9,10 @@ export interface MergeOpts {
 export const DEFAULT_MERGE_OPTS: MergeOpts = {
   maxDurSec: 8,
   maxWords: 30,
-  maxGapSec: 1.0,
+  // 2.5s tolerates dramatic pauses in natural TV/movie speech; ASR fragments
+  // separated by mid-sentence breaths or beats should still merge into one
+  // sentence-sized chunk before translation.
+  maxGapSec: 2.5,
 };
 
 // Sentence-final punctuation (Latin + CJK).
