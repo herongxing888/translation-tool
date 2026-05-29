@@ -22,6 +22,8 @@ const HOST_ID = '__tt-floating-host';
 const FAB_SIZE = 56;
 const DRAG_THRESHOLD = 3;
 
+let _currentApi: FloatingButtonAPI | null = null;
+
 function clampPosition(pos: FloatingButtonPosition): FloatingButtonPosition {
   const maxRight = Math.max(0, window.innerWidth - FAB_SIZE);
   const maxBottom = Math.max(0, window.innerHeight - FAB_SIZE);
@@ -37,8 +39,7 @@ function applyPosition(root: HTMLElement, pos: FloatingButtonPosition) {
 }
 
 export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
-  const existing = document.getElementById(HOST_ID);
-  if (existing) existing.remove();
+  _currentApi?.unmount();
 
   const host = document.createElement('div') as HTMLElement & {
     __ttFab?: HTMLElement;
@@ -127,9 +128,9 @@ export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
   function onDocPointerDown(ev: PointerEvent | MouseEvent) {
     if (panel.hasAttribute('hidden')) return;
     // composedPath includes shadow DOM; if event is inside our host, ignore
-    const path = (ev as unknown as { composedPath?: () => EventTarget[] }).composedPath
-      ? (ev as unknown as { composedPath: () => EventTarget[] }).composedPath()
-      : [];
+    const hasComposedPath = typeof (ev as Event).composedPath === 'function';
+    if (!hasComposedPath) return; // fallback: don't close if we can't tell
+    const path = (ev as Event).composedPath();
     if (path.includes(host)) return;
     closePanel();
   }
@@ -223,19 +224,22 @@ export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
 
   (document.documentElement ?? document.body).appendChild(host);
 
-  return {
+  const api: FloatingButtonAPI = {
     unmount() {
       window.removeEventListener('resize', onResize);
       document.removeEventListener('pointerdown', onDocPointerDown);
       document.removeEventListener('keydown', onKeyDown);
       detachDragListeners();
       host.remove();
+      if (_currentApi === api) _currentApi = null;
     },
     notifyStateChanged(next) {
       currentState = next;
       if (!panel.hasAttribute('hidden')) renderPanelCopy();
     },
   };
+  _currentApi = api;
+  return api;
 }
 
 export function shouldMount(): boolean {

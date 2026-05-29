@@ -295,4 +295,25 @@ describe('panel state display', () => {
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     expect(getPanel().hasAttribute('hidden')).toBe(true);
   });
+
+  it('clicking outside host closes panel', () => {
+    mountFloatingButton(defaultOpts());
+    const fab = getFab();
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    expect(getPanel().hasAttribute('hidden')).toBe(false);
+    document.dispatchEvent(pointerEvent('pointerdown', 500, 500));
+    expect(getPanel().hasAttribute('hidden')).toBe(true);
+  });
+
+  it('notifyStateChanged while panel open updates copy immediately', () => {
+    const api = mountFloatingButton({ ...defaultOpts(), initialState: 'idle' });
+    const fab = getFab();
+    fab.dispatchEvent(pointerEvent('pointerdown', 100, 100));
+    fab.dispatchEvent(pointerEvent('pointerup', 101, 100));
+    expect(getStatusEl().textContent).toBe('准备翻译当前页面');
+    api.notifyStateChanged('observing');
+    expect(getStatusEl().textContent).toBe('已翻译，点击还原原文');
+    expect(getConfirmButton().textContent).toBe('还原原文');
+  });
 });
