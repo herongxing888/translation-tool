@@ -83,24 +83,27 @@ async function startTranslation(): Promise<void> {
     translation: c.translation,
   }));
 
-  // 2. Fetch fresh if no cache (Strategy 1 + 2). Also captures whether the
-  //    chosen caption track is YouTube ASR (auto-generated) — those arrive as
-  //    3-5 word fragments that get translated incoherently without context.
-  let isAsr = false;
+  // 2. Fetch fresh if no cache (Strategy 1 + 2). Note: we used to gate cue
+  //    merging on result.isAsr (auto-generated), but many creator-uploaded
+  //    English captions are equally fragmented, so we now always merge.
   if (!cues) {
     const result = await getEnglishCues(videoId);
     if (result) {
       cues = result.cues;
-      isAsr = result.isAsr;
     }
   }
 
-  // ASR cues: coalesce consecutive fragments into sentence-sized chunks so the
-  // translator sees enough context to render coherent Chinese.
-  if (cues && isAsr) {
+  // Coalesce consecutive short fragments into sentence-sized chunks so the
+  // translator sees enough context to render coherent Chinese. Many
+  // creator-uploaded English captions (not just ASR) arrive as 3-5 word
+  // fragments, so we run this unconditionally — mergeAsrCues is a no-op on
+  // already-sentence-sized cues.
+  if (cues) {
     const before = cues.length;
     cues = mergeAsrCues(cues);
-    logger.info('yt', 'merged ASR cues', { before, after: cues.length });
+    if (cues.length !== before) {
+      logger.info('yt', 'merged short cues', { before, after: cues.length });
+    }
   }
 
   // 3. If still no cues, try Strategy 3 (DOM live-scrape) before giving up.
