@@ -59,5 +59,21 @@ export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
 }
 
 export function shouldMount(): boolean {
-  return true; // refined in Task 6
+  if (window.top !== window) return false;
+
+  const protocol = window.location.protocol;
+  if (protocol !== 'http:' && protocol !== 'https:') return false;
+
+  if (document.contentType && document.contentType !== 'text/html') return false;
+
+  const hostname = window.location.hostname;
+  const pathname = window.location.pathname;
+  if (
+    (hostname === 'youtube.com' || hostname.endsWith('.youtube.com')) &&
+    pathname.startsWith('/watch')
+  ) {
+    return false;
+  }
+
+  return true;
 }
