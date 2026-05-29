@@ -41,7 +41,7 @@ export async function fetchTimedtextDirect(videoId: string, signal?: AbortSignal
 }
 
 /** Strategy 1: scrape ytInitialPlayerResponse from page scripts. */
-export function extractFromPlayerResponse(): { baseUrl: string; languageCode: string } | null {
+export function extractFromPlayerResponse(): { baseUrl: string; languageCode: string; isAsr: boolean } | null {
   const fromWindow = (window as any).ytInitialPlayerResponse;
   const data = fromWindow ?? extractFromScripts();
   const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks as
@@ -53,7 +53,11 @@ export function extractFromPlayerResponse(): { baseUrl: string; languageCode: st
   if (eng.length === 0) return null;
   const creator = eng.find((t) => t.kind !== 'asr');
   const chosen = creator ?? eng[0];
-  return { baseUrl: chosen.baseUrl, languageCode: chosen.languageCode };
+  return {
+    baseUrl: chosen.baseUrl,
+    languageCode: chosen.languageCode,
+    isAsr: chosen.kind === 'asr',
+  };
 }
 
 function extractFromScripts(): any | null {
@@ -74,23 +78,29 @@ export async function fetchTimedtextFromBaseUrl(baseUrl: string, signal?: AbortS
   return parseJson3(await res.json() as Json3Doc);
 }
 
+export interface EnglishCuesResult {
+  cues: Cue[];
+  isAsr: boolean;
+}
+
 /** Full multi-strategy attempt. Returns null if both static strategies fail.
  * Caller falls back to DOM live-scrape mode (see Task 5.9) when this returns null.
  */
-export async function getEnglishCues(videoId: string, signal?: AbortSignal): Promise<Cue[] | null> {
+export async function getEnglishCues(videoId: string, signal?: AbortSignal): Promise<EnglishCuesResult | null> {
   // Strategy 1: playerResponse → baseUrl
   try {
     const info = extractFromPlayerResponse();
     if (info) {
       const cues = await fetchTimedtextFromBaseUrl(info.baseUrl, signal);
-      if (cues.length) return cues;
+      if (cues.length) return { cues, isAsr: info.isAsr };
     }
   } catch (e) { logger.warn('timedtext', 'strategy 1 failed', (e as Error).message); }
 
-  // Strategy 2: direct URL
+  // Strategy 2: direct URL — we can't know ASR vs creator from this endpoint;
+  // assume non-ASR (the direct API tends to serve creator captions when both exist).
   try {
     const cues = await fetchTimedtextDirect(videoId, signal);
-    if (cues && cues.length) return cues;
+    if (cues && cues.length) return { cues, isAsr: false };
   } catch (e) { logger.warn('timedtext', 'strategy 2 failed', (e as Error).message); }
 
   return null;

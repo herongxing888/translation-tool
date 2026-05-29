@@ -4,6 +4,7 @@ import { OverlayRenderer } from './overlay-renderer';
 import { disableNativeCC } from './native-cc-killer';
 import { startPlaybackLoop, stopPlaybackLoop } from './playback-monitor';
 import { getCachedCues, persistCues } from './cache-bridge';
+import { mergeAsrCues } from './merge-asr-cues';
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/settings-schema';
 import { logger } from '../../shared/logger';
 import type { TranslateRequest, TranslateTextResponse, TranslateErrorResponse } from '../../shared/messages';
@@ -82,8 +83,25 @@ async function startTranslation(): Promise<void> {
     translation: c.translation,
   }));
 
-  // 2. Fetch fresh if no cache (Strategy 1 + 2).
-  if (!cues) cues = await getEnglishCues(videoId);
+  // 2. Fetch fresh if no cache (Strategy 1 + 2). Also captures whether the
+  //    chosen caption track is YouTube ASR (auto-generated) — those arrive as
+  //    3-5 word fragments that get translated incoherently without context.
+  let isAsr = false;
+  if (!cues) {
+    const result = await getEnglishCues(videoId);
+    if (result) {
+      cues = result.cues;
+      isAsr = result.isAsr;
+    }
+  }
+
+  // ASR cues: coalesce consecutive fragments into sentence-sized chunks so the
+  // translator sees enough context to render coherent Chinese.
+  if (cues && isAsr) {
+    const before = cues.length;
+    cues = mergeAsrCues(cues);
+    logger.info('yt', 'merged ASR cues', { before, after: cues.length });
+  }
 
   // 3. If still no cues, try Strategy 3 (DOM live-scrape) before giving up.
   if (!cues || cues.length === 0) {
