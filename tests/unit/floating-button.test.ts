@@ -7,7 +7,6 @@ function defaultOpts() {
   return {
     initialState: 'idle' as const,
     initialPosition: { rightOffset: 24, bottomOffset: 24 },
-    iconUrl: 'icon://48.png',
     onToggle: () => {},
     onPositionChange: () => {},
     onOpenSettings: () => {},

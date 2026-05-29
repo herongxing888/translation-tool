@@ -12,11 +12,11 @@
 }
 
 .tt-fab {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   border: none;
-  background: #ffffff;
+  background: transparent;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
   cursor: grab;
   display: flex;
@@ -25,13 +25,15 @@
   padding: 0;
   touch-action: none;
   user-select: none;
+  overflow: hidden;
 }
 .tt-fab:active {
   cursor: grabbing;
 }
-.tt-fab img {
-  width: 36px;
-  height: 36px;
+.tt-fab svg {
+  width: 100%;
+  height: 100%;
+  display: block;
   pointer-events: none;
 }
 
@@ -87,7 +89,6 @@
     color: #e5e7eb;
   }
   .tt-fab {
-    background: #1f2937;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   }
   .tt-panel {

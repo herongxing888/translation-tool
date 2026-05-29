@@ -7,7 +7,6 @@ export type { PageState, FloatingButtonPosition };
 export interface MountOptions {
   initialState: PageState;
   initialPosition: FloatingButtonPosition;
-  iconUrl: string;
   onToggle: () => void;
   onPositionChange: (pos: FloatingButtonPosition) => void;
   onOpenSettings: () => void;
@@ -19,8 +18,20 @@ export interface FloatingButtonAPI {
 }
 
 const HOST_ID = '__tt-floating-host';
-const FAB_SIZE = 56;
+const FAB_SIZE = 44;
 const DRAG_THRESHOLD = 3;
+
+const FAB_ICON_SVG = `<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="tt-fab-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#tt-fab-bg)"/>
+  <text x="34" y="64" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff" text-anchor="middle">A</text>
+  <text x="92" y="108" font-family="'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="58" font-weight="700" fill="#ffffff" text-anchor="middle">文</text>
+</svg>`;
 
 let _currentApi: FloatingButtonAPI | null = null;
 
@@ -63,10 +74,7 @@ export function mountFloatingButton(opts: MountOptions): FloatingButtonAPI {
   const fab = document.createElement('button');
   fab.className = 'tt-fab';
   fab.setAttribute('aria-label', '翻译工具');
-  const img = document.createElement('img');
-  img.src = opts.iconUrl;
-  img.alt = '';
-  fab.appendChild(img);
+  fab.innerHTML = FAB_ICON_SVG;
   root.appendChild(fab);
 
   host.__ttFab = fab;

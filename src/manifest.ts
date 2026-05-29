@@ -46,10 +46,4 @@ export default defineManifest({
       description: '翻译/还原当前网页',
     },
   },
-  web_accessible_resources: [
-    {
-      resources: ['icons/16.png', 'icons/48.png', 'icons/128.png'],
-      matches: ['<all_urls>'],
-    },
-  ],
 });

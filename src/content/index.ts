@@ -263,7 +263,6 @@ async function bootFloatingButton(): Promise<void> {
   floatingApi = mountFloatingButton({
     initialState: getPageState(),
     initialPosition: s.ui.floatingButton.position,
-    iconUrl: chrome.runtime.getURL('icons/48.png'),
     onToggle: () => toggleTranslate(),
     onPositionChange: (pos) => {
       void writeFloatingPosition(pos);
