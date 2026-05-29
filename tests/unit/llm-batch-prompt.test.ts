@@ -9,6 +9,11 @@ describe('buildBatchPrompt', () => {
     expect(prompt).toMatch(/JSON/i);
     expect(prompt).toMatch(/简体中文/);
   });
+
+  it('instructs the model to translate as consecutive lines with shared context', () => {
+    const p = buildBatchPrompt(['Hello', 'World']);
+    expect(p).toMatch(/连续|连贯|上下文/);
+  });
 });
 
 describe('parseBatchResponse', () => {
