@@ -1,6 +1,12 @@
 import { extractTranslationUnits, injectTranslations, removeAllTranslations } from './dom-scanner';
 import { logger } from '../shared/logger';
 import { translateImage } from './image-translator';
+import { mountFloatingButton, shouldMount } from './floating-button';
+import {
+  DEFAULT_SETTINGS,
+  type Settings,
+  type FloatingButtonPosition,
+} from '../shared/settings-schema';
 import type { TranslationUnit } from './dom-scanner';
 import type {
   TranslateRequest,
@@ -208,5 +214,74 @@ history.replaceState = function (...args: Parameters<typeof history.replaceState
   return r;
 };
 window.addEventListener('popstate', onRouteChange);
+
+// ---------------------------------------------------------------------------
+// Floating button boot + lifecycle
+// ---------------------------------------------------------------------------
+
+const SETTINGS_KEY = 'settings';
+
+let floatingApi: { unmount(): void; notifyStateChanged(s: PageState): void } | null = null;
+let unsubFloatingState: (() => void) | null = null;
+
+async function readSettings(): Promise<Settings> {
+  const r = await chrome.storage.local.get(SETTINGS_KEY);
+  return deepMergeDefaults(DEFAULT_SETTINGS, r[SETTINGS_KEY] ?? {});
+}
+
+function deepMergeDefaults<T>(base: T, patch: unknown): T {
+  if (patch === undefined || patch === null) return base;
+  if (typeof base !== 'object' || base === null) return patch as T;
+  if (Array.isArray(base)) return patch as T;
+  const out: Record<string, unknown> = { ...(base as object) };
+  for (const [k, v] of Object.entries(patch as object)) {
+    out[k] = deepMergeDefaults((base as Record<string, unknown>)[k], v);
+  }
+  return out as T;
+}
+
+async function writeFloatingPosition(pos: FloatingButtonPosition): Promise<void> {
+  const current = await readSettings();
+  current.ui.floatingButton.position = pos;
+  await chrome.storage.local.set({ [SETTINGS_KEY]: current });
+}
+
+async function bootFloatingButton(): Promise<void> {
+  if (floatingApi) return;
+  if (!shouldMount()) return;
+  const s = await readSettings();
+  if (!s.ui.floatingButton.enabled) return;
+
+  floatingApi = mountFloatingButton({
+    initialState: getPageState(),
+    initialPosition: s.ui.floatingButton.position,
+    iconUrl: chrome.runtime.getURL('icons/48.png'),
+    onToggle: () => toggleTranslate(),
+    onPositionChange: (pos) => {
+      void writeFloatingPosition(pos);
+    },
+    onOpenSettings: () => chrome.runtime.openOptionsPage(),
+  });
+  unsubFloatingState = subscribeStateChange((next) => floatingApi?.notifyStateChanged(next));
+}
+
+function unmountFloatingButton(): void {
+  if (!floatingApi) return;
+  floatingApi.unmount();
+  floatingApi = null;
+  unsubFloatingState?.();
+  unsubFloatingState = null;
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (!changes[SETTINGS_KEY]) return;
+  const next = changes[SETTINGS_KEY].newValue as Settings | undefined;
+  const enabled = next?.ui?.floatingButton?.enabled ?? DEFAULT_SETTINGS.ui.floatingButton.enabled;
+  if (enabled && !floatingApi) void bootFloatingButton();
+  if (!enabled && floatingApi) unmountFloatingButton();
+});
+
+void bootFloatingButton();
 
 logger.info('content', 'loaded on', location.hostname);
