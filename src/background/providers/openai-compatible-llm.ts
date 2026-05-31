@@ -72,22 +72,9 @@ export class OpenAICompatibleLLM implements TranslationProvider {
     const data = await res.json() as ChatCompletionsResponse;
     const content = data?.choices?.[0]?.message?.content ?? '';
 
-    // response_format: json_object guarantees an OBJECT (not array) at the top level.
-    // Our prompt asks for an array but the provider wraps it. Strip any wrapping object
-    // and try both shapes.
-    const tryShapes = [content, extractInnerArray(content)];
-    for (const candidate of tryShapes) {
-      if (!candidate) continue;
-      try {
-        return parseBatchResponse(candidate, batch.length);
-      } catch { /* try next */ }
-    }
-    throw new Error(`${this.cfg.id}: response not parseable as batch`);
+    // parseBatchResponse normalizes every shape providers emit (bare array,
+    // object-wrapped array under any key, index-keyed map, single object) —
+    // needed because response_format: json_object forces a top-level object.
+    return parseBatchResponse(content, batch.length);
   }
-}
-
-function extractInnerArray(s: string): string | null {
-  // Look for `"results": [ ... ]` or `"items": [ ... ]` patterns.
-  const m = s.match(/"(?:results|items|data|translations)"\s*:\s*(\[[\s\S]*?\])/);
-  return m ? m[1] : null;
 }
