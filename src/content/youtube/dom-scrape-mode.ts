@@ -1,4 +1,5 @@
 import { OverlayRenderer } from './overlay-renderer';
+import { RollupAggregator } from './rollup-aggregator';
 import type { Settings } from '../../shared/settings-schema';
 import { logger } from '../../shared/logger';
 import type { TranslateRequest, TranslateTextResponse, TranslateErrorResponse } from '../../shared/messages';
@@ -19,45 +20,41 @@ function restoreNativeCaptionsVisibility(): void {
   document.getElementById(HIDE_STYLE_ID)?.remove();
 }
 
-// Sentence-final punctuation (Latin + CJK).
-const SENTENCE_END = /[.!?。！？]\s*$/;
-
-// Wait this long after the latest text change before flushing. ASR streams the
-// current sentence word-by-word; the natural sentence pause is ~1-1.5s, so a
-// settled text usually means the speaker finished a thought.
-const STABLE_MS = 1500;
-// Hard cap. If the speaker never pauses long enough to flush, force a flush
-// after this duration so the viewer isn't stranded with stale subtitles.
-const MAX_WAIT_MS = 5000;
-// How often we re-check stability while a buffer is open.
-const CHECK_INTERVAL_MS = 400;
+// How often we re-poll the captions while playing. Polling (not just reacting to
+// DOM mutations) is what lets us detect a PAUSE during silence — no mutation
+// fires when the speaker stops, but currentTime keeps advancing.
+const POLL_MS = 400;
+// A pause this long (no new words) ends the current sentence.
+const PAUSE_SEC = 1.2;
+// Force a flush after this long of unbroken speech so a monologue never strands
+// the viewer with no subtitles.
+const MAX_SEC = 6;
 
 /** Watch YouTube's own caption segments, then render via OverlayRenderer.
  * Fallback when timedtext fetch fails entirely.
  *
- * ASR (auto-generated) tracks update word-by-word and use rollup mode (multiple
- * `.caption-visual-line` shown simultaneously). We only read the LAST line so
- * the original stays short. Translating each intermediate growth fragment
- * ("oh man i" alone) gives incoherent output, so we BUFFER the growing text:
+ * ASR (auto-generated) tracks render in rollup mode: 2-3 `.caption-visual-line`
+ * elements stacked, the bottom one growing word-by-word, scrolling up as new
+ * lines appear. A single spoken sentence routinely wraps across two visual
+ * lines. The previous implementation read only the LAST line and treated each
+ * line rollover as a sentence boundary, so sentences were chopped mid-clause
+ * and each half was translated in isolation ("with the gravy" → "和肉汁").
  *
- *  - Buffer updates as the DOM text grows; we don't translate yet
- *  - Flush triggers (whichever first):
- *      1. Text ends with sentence-final punctuation (. ! ? 。！？)
- *      2. Text has been unchanged for STABLE_MS (speaker paused)
- *      3. Buffer has been open for MAX_WAIT_MS (speaker never pauses)
- *      4. Visible line changed to something NOT a prefix of buffer (YouTube
- *         rolled forward to a new sentence — flush the old one eagerly)
- *  - Only one request is in flight; cache hits render synchronously
+ * Instead we feed every visible line to {@link RollupAggregator}, which stitches
+ * the rollup windows back into a continuous transcript and segments it at
+ * PAUSES (the real sentence boundary in punctuation-less ASR), not at line
+ * rollovers. Each completed sentence is translated and rendered as one unit.
  */
 export class DomScrapeMode {
   private observer: MutationObserver | null = null;
   private renderer: OverlayRenderer;
+  private aggregator = new RollupAggregator({ pauseSec: PAUSE_SEC, maxSec: MAX_SEC });
   private translationCache = new Map<string, string>();
-  private pendingText = '';
-  private lastChangeTime = 0;
-  private lastFlushTime = 0;
-  private checkTimer: ReturnType<typeof setTimeout> | null = null;
-  private inFlight = false;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private video: HTMLVideoElement | null = null;
+  // Serialize translation requests so segments render in order; cache hits are
+  // synchronous so they don't actually wait.
+  private queue: Promise<void> = Promise.resolve();
 
   constructor(settings: Settings, private videoId: string) {
     this.renderer = new OverlayRenderer(settings.subtitleStyle);
@@ -66,20 +63,22 @@ export class DomScrapeMode {
   mount(videoContainer: HTMLElement): void {
     this.renderer.mount(videoContainer);
     hideNativeCaptionsVisually();
+    this.video = document.querySelector<HTMLVideoElement>('video.html5-main-video');
     const target = document.querySelector('#movie_player') ?? document.body;
-    this.observer = new MutationObserver(() => this.tick());
+    this.observer = new MutationObserver(() => this.pump());
     this.observer.observe(target, { childList: true, subtree: true, characterData: true });
-    this.lastFlushTime = Date.now();
-    this.tick();
+    this.pollTimer = setInterval(() => this.pump(), POLL_MS);
+    this.pump();
   }
 
   unmount(): void {
     this.observer?.disconnect();
     this.observer = null;
-    if (this.checkTimer) {
-      clearTimeout(this.checkTimer);
-      this.checkTimer = null;
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
     }
+    for (const seg of this.aggregator.finalize()) this.enqueueTranslate(seg.text);
     this.renderer.unmount();
     restoreNativeCaptionsVisibility();
   }
@@ -88,94 +87,46 @@ export class DomScrapeMode {
     this.renderer.updateStyle(style);
   }
 
-  private readCurrentText(): string {
-    // Rollup mode: take only the LAST visual line (newest). For non-rollup
-    // (single-window) tracks, segments inside one line still join correctly.
+  /** Read every visible caption line (newest last), not just the last one, so a
+   * sentence spanning multiple rollup lines is fully captured. */
+  private readAllLines(): string[] {
     const lines = document.querySelectorAll<HTMLElement>('.caption-visual-line');
     if (lines.length > 0) {
-      const last = lines[lines.length - 1];
-      return Array.from(last.querySelectorAll<HTMLElement>('.ytp-caption-segment'))
-        .map((s) => s.textContent ?? '')
-        .join(' ')
-        .trim();
+      return Array.from(lines)
+        .map((l) =>
+          Array.from(l.querySelectorAll<HTMLElement>('.ytp-caption-segment'))
+            .map((s) => s.textContent ?? '')
+            .join(' ')
+            .trim(),
+        )
+        .filter(Boolean);
     }
-    return Array.from(document.querySelectorAll<HTMLElement>('.ytp-caption-segment'))
+    const single = Array.from(document.querySelectorAll<HTMLElement>('.ytp-caption-segment'))
       .map((s) => s.textContent ?? '')
       .join(' ')
       .trim();
+    return single ? [single] : [];
   }
 
-  private tick(): void {
-    const text = this.readCurrentText();
-    if (!text || text === this.pendingText) return;
-
-    // If new text is NOT an extension of the current buffer, YouTube rolled
-    // forward to a new sentence. The previous buffer was a "complete" sentence
-    // — eagerly flush it before adopting the new one, or we lose it forever.
-    if (this.pendingText && !text.startsWith(this.pendingText)) {
-      void this.flush(this.pendingText);
+  private pump(): void {
+    const lines = this.readAllLines();
+    if (lines.length === 0) return;
+    const t = this.video?.currentTime ?? 0;
+    for (const seg of this.aggregator.observe({ lines, t })) {
+      this.enqueueTranslate(seg.text);
     }
+  }
 
-    this.pendingText = text;
-    this.lastChangeTime = Date.now();
+  private enqueueTranslate(text: string): void {
+    this.queue = this.queue.then(() => this.translateAndRender(text)).catch(() => {});
+  }
 
-    // Cache hit on the current text — render the pair immediately so the
-    // viewer sees Chinese matching English even before any further wait.
+  private async translateAndRender(text: string): Promise<void> {
     const cached = this.translationCache.get(text);
-    if (cached !== undefined) {
-      this.renderer.update({ id: 'live', start: 0, dur: 0, text, translation: cached || '' });
-      this.lastFlushTime = Date.now();
-      return;
-    }
-
-    this.scheduleStabilityCheck();
-  }
-
-  private scheduleStabilityCheck(): void {
-    if (this.checkTimer) return;
-    this.checkTimer = setTimeout(() => {
-      this.checkTimer = null;
-      this.maybeFlush();
-    }, CHECK_INTERVAL_MS);
-  }
-
-  private maybeFlush(): void {
-    const text = this.pendingText;
-    if (!text || this.translationCache.has(text)) return;
-    const now = Date.now();
-    const elapsedSinceChange = now - this.lastChangeTime;
-    const elapsedSinceFlush = now - this.lastFlushTime;
-    const ready =
-      SENTENCE_END.test(text) ||
-      elapsedSinceChange >= STABLE_MS ||
-      elapsedSinceFlush >= MAX_WAIT_MS;
-    if (ready) {
-      void this.flush(text);
-    } else {
-      this.scheduleStabilityCheck();
-    }
-  }
-
-  private async flush(text: string): Promise<void> {
-    if (this.inFlight) return;
-    if (!text || this.translationCache.has(text)) return;
-    this.inFlight = true;
-    try {
-      const translation = await this.translateOnce(text);
-      if (translation) {
-        this.translationCache.set(text, translation);
-        // Render this pair atomically (english + chinese). The user sees the
-        // most recently TRANSLATED sentence, not a stale english with a "…".
-        this.renderer.update({ id: 'live', start: 0, dur: 0, text, translation });
-        this.lastFlushTime = Date.now();
-      }
-    } finally {
-      this.inFlight = false;
-      // If pendingText evolved during translation and still has no cache, the
-      // next stability window applies to it. Re-arm the check.
-      if (this.pendingText && !this.translationCache.has(this.pendingText)) {
-        this.scheduleStabilityCheck();
-      }
+    const translation = cached ?? (await this.translateOnce(text));
+    if (cached === undefined && translation) this.translationCache.set(text, translation);
+    if (translation) {
+      this.renderer.update({ id: 'live', start: 0, dur: 0, text, translation });
     }
   }
 
@@ -183,13 +134,16 @@ export class DomScrapeMode {
     const req: TranslateRequest = {
       kind: 'translate-text-batch',
       contentType: 'subtitle',
-      requestId: `yt-live-${Date.now()}`,
+      requestId: `yt-live-${this.videoId}`,
       items: [{ id: 'live', text }],
       videoId: this.videoId,
     };
     try {
       const resp = (await chrome.runtime.sendMessage(req)) as TranslateTextResponse | TranslateErrorResponse;
-      if (!resp.ok) { logger.warn('yt-live', resp.error); return ''; }
+      if (!resp.ok) {
+        logger.warn('yt-live', resp.error);
+        return '';
+      }
       return resp.results[0]?.translation ?? '';
     } catch (e) {
       logger.warn('yt-live', 'request failed', (e as Error).message);
